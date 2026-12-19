@@ -17,6 +17,22 @@ TC = "https://www.tripcheck.com/Scripts/map/data/"
 ROUTES = {"I-205", "I-84", "US-197", "US-97"}
 CAM_ROUTES = re.compile(r"^(I-205|I-84|US197|US97|US 97|US-97|US-197)$")
 
+FAA = "https://weathercams.faa.gov/api"
+FAA_CAMS = [
+    ("Shaniko", 45.0258, -120.8373, "Shaniko FAA weather cam, near the US-97 high point",
+     [(13506, "north"), (13507, "east"), (13508, "southeast"), (13509, "northwest")]),
+    ("Cline Butte", 44.2584, -121.2974, "Cline Butte FAA weather cam, next to Eagle Crest",
+     [(13181, "north"), (13182, "southeast"), (13183, "south"), (13184, "west")]),
+]
+WSDOT_GORGE = {
+    "CapeHorn": "Across the river: SR-14 at Cape Horn (WA)",
+    "Bridge of the Gods": "Across the river: SR-14 at Bridge of the Gods (WA)",
+    "SR 14 at MP 65: Hood River Bridge": "Across the river: SR-14 at Hood River Bridge (WA)",
+    "Bingen Roundabout": "Across the river: SR-14 at Bingen (WA)",
+    "Dallesport": "Across the river: SR-14 at Dallesport (WA)",
+}
+BACKUP_TC = ["US97 at Biggs Jct", "I-84 at US97 Biggs Jct.", "US97 at Wasco", "US97 at Kent", "US97 at Shaniko NB", "US97 at Shaniko SB"]
+
 CHECKPOINTS = [
     ("I-205, Vancouver", 45.660, -122.556, ""),
     ("I-84 at Troutdale", 45.539, -122.387, ""),
@@ -34,11 +50,14 @@ CHECKPOINTS = [
 ]
 
 
-def get(url, tries=3, accept="application/json", ua=UA):
+def get(url, tries=3, accept="application/json", ua=UA, referer=None):
     last = None
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": accept})
+            headers = {"User-Agent": ua, "Accept": accept}
+            if referer:
+                headers["Referer"] = referer
+            req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=30) as r:
                 raw = r.read()
             try:
@@ -209,6 +228,14 @@ def build_cams(tc, wsdot):
         if dist > 0.5:
             continue
         cams.append({"mi": mi, "title": a["CameraTitle"], "src": "wsdot", "url": a["ImageURL"]})
+    for f in (wsdot or {}).get("features", []):
+        a, g = f["attributes"], f.get("geometry") or {}
+        t = a.get("CameraTitle") or ""
+        label = next((v for k, v in WSDOT_GORGE.items() if k in t), None)
+        if not label or "x" not in g:
+            continue
+        lat, lon = merc_to_ll(g["x"], g["y"])
+        cams.append({"mi": locate(lat, lon)[1], "title": label, "src": "wsdot", "url": a["ImageURL"]})
     cams.sort(key=lambda c: c["mi"])
     urban, rest = [c for c in cams if c["mi"] < 22], [c for c in cams if c["mi"] >= 22]
     thinned, last = [], -99
@@ -222,6 +249,35 @@ def build_cams(tc, wsdot):
             continue
         seen.add(c["url"])
         out.append(c)
+    return out
+
+
+def faa_cams():
+    out = []
+    for site, lat, lon, label, cams in FAA_CAMS:
+        mi = locate(lat, lon)[1]
+        for cam_id, facing in cams:
+            last = get(f"{FAA}/cameras/{cam_id}/images/last/1", tries=2, ua=BROWSER_UA, referer="https://weathercams.faa.gov/map")
+            img = ((last or {}).get("payload") or [None])[0]
+            if not img or is_stale(img.get("imageDatetime", "").replace("Z", "+00:00"), 3):
+                continue
+            out.append({"mi": mi, "title": f"{label}, looking {facing}", "src": "faa",
+                        "url": img["imageUri"], "taken": img["imageDatetime"]})
+    return out
+
+
+def backup_cams(tc, wsdot):
+    out = []
+    for f in (wsdot or {}).get("features", []):
+        a = f["attributes"]
+        if "SR14 Maryhill" in (a.get("CameraTitle") or ""):
+            out.append({"order": 0, "title": "US-97 at Maryhill (WA side of Biggs bridge)", "src": "wsdot", "url": a["ImageURL"]})
+    for f in (tc or {}).get("features", []):
+        a = f["attributes"]
+        if a["title"].strip() in BACKUP_TC:
+            out.append({"order": BACKUP_TC.index(a["title"].strip()) + 1, "title": a["title"].strip(), "src": "tripcheck",
+                        "url": "https://tripcheck.com/RoadCams/cams/" + urllib.request.quote(a["filename"])})
+    out.sort(key=lambda c: c["order"])
     return out
 
 
@@ -270,13 +326,14 @@ def main():
         "stations": build_stations(feeds["RWIS"]),
         "incidents": build_incidents(feeds["INCD"], feeds["EVENT"]),
         "tcAlerts": build_alerts(feeds["ALRT"]),
-        "cams": build_cams(feeds["cctvinventory"], wsdot),
+        "cams": sorted(build_cams(feeds["cctvinventory"], wsdot) + faa_cams(), key=lambda c: c["mi"]),
+        "backupCams": backup_cams(feeds["cctvinventory"], wsdot),
         "sources": {k: v is not None for k, v in dict(feeds, wsdot=wsdot).items()},
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
         json.dump(data, f, separators=(",", ":"))
-    print(f"ok: {len(data['cams'])} cams, {len(data['reports'])} reports, {len(data['stations'])} stations, "
+    print(f"ok: {len(data['cams'])} cams + {len(data['backupCams'])} backup, {len(data['reports'])} reports, {len(data['stations'])} stations, "
           f"{len(data['incidents'])} incidents, {len(data['tcAlerts'])} tc alerts, {len(data['nwsAlerts'])} nws alerts, "
           f"{sum(c['wxOk'] for c in checkpoints)}/{len(checkpoints)} forecasts")
 

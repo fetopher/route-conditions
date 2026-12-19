@@ -76,6 +76,8 @@ ol.route>li:last-child::before{display:none}
 .hours div{flex:0 0 auto;text-align:center;font-size:12px;color:var(--mute);background:var(--bg);border-radius:8px;padding:4px 6px;min-width:46px}
 .hours div b{display:block;color:var(--ink);font-size:14px}
 .hours div.now{outline:2px solid var(--route)}
+section.backup{padding:0 16px 16px}
+section.backup .cams{margin-top:8px}
 footer{padding:8px 16px 40px;font-size:14px;color:var(--mute)}
 footer a{color:var(--route);font-weight:600}
 footer ul{padding-left:18px}
@@ -104,9 +106,14 @@ dialog button{font:600 16px Overpass,sans-serif;background:#fff;color:#000;borde
 <main class="wrap">
 <section class="summary" id="summary"></section>
 <ol class="route" id="route"></ol>
+<section class="backup" id="backup" hidden><div class="cp">
+<h2>Backup route cameras</h2>
+<p class="note">If I-84 closes: WA-14 east to Maryhill, cross to Biggs, then US-97 south through Wasco and Shaniko to Madras.</p>
+<div id="backup-cams"></div>
+</div></section>
 </main>
 <footer class="wrap">
-<p>Road data refreshes about every 10 minutes from ODOT TripCheck, WSDOT and the National Weather Service. Camera pictures reload every 2 minutes while this page is open. Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there. Heading out, the time you set is when you leave home, about 15 minutes before I-205.</p>
+<p>Road data refreshes about every 10 minutes from ODOT TripCheck, WSDOT and the National Weather Service. Camera pictures reload every 2 minutes while this page is open. FAA weather cams update about every 10 minutes in daylight and drop off at night. Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there. Heading out, the time you set is when you leave home, about 15 minutes before I-205.</p>
 <ul>
 <li><a href="https://tripcheck.com/">TripCheck map</a> (or dial 511 in Oregon)</li>
 <li><a href="https://tripcheck.com/Pages/RCMap.asp?curRegion=0&mainNav=RoadConditions">TripCheck road and weather reports</a></li>
@@ -151,6 +158,7 @@ function pavLevel(p){p=(p||'').toLowerCase();return /ice|snow|slush|closed/.test
 function alertLevel(a){return /warning/i.test(a.event)?'bad':'warn'}
 function nearestCp(mi){let b=0;data.checkpoints.forEach((c,i)=>{if(Math.abs(c.mi-mi)<Math.abs(data.checkpoints[b].mi-mi))b=i});return b}
 
+function camStrip(cams){return `<div class="cams">${cams.map(m=>`<button class="cam" data-src="${esc(m.url)}" data-cap="${esc(m.title)}"><img loading="lazy" data-cam="${esc(m.url)}" src="${esc(m.url)}?t=${camStamp}" alt="${esc(m.title)}"><span>${esc(m.title)}${m.taken?' · photo '+esc(ago(m.taken)):''}</span></button>`).join('')}</div>`}
 function render(){
   if(!data)return;
   $('miles').textContent=Math.round(data.totalMi);
@@ -176,7 +184,7 @@ function render(){
         ${c.incidents.map(i=>`<li><span class="k">${esc(i.kind==='INCIDENT'?(i.sub||i.type):i.type)}</span> ${esc(i.dir)} · ${esc(i.where)}<br>${esc(i.text)} <span class="m">${esc(i.severityText)}${i.updated?', updated '+esc(ago(i.updated)):''}</span></li>`).join('')}
         ${c.stations.filter(s=>s.temp||s.gust).map(s=>`<li><span class="k">${esc(s.name)}:</span> ${s.temp?esc(s.temp.replace('F','°F')):''}${s.road?', road '+esc(s.road.replace('F','°F')):''}${s.wind?', wind '+esc(s.wind)+' '+esc(s.dir):''}${s.gust&&s.gust!=='0 mph'?', gusts '+esc(s.gust):''} <span class="m">station, ${esc(s.updated)}</span></li>`).join('')}
       </ul>`:''}
-      ${c.cams.length?`<div class="cams">${c.cams.map(m=>`<button class="cam" data-src="${esc(m.url)}" data-cap="${esc(m.title)}"><img loading="lazy" data-cam="${esc(m.url)}" src="${esc(m.url)}?t=${camStamp}" alt="${esc(m.title)}"><span>${esc(m.title)}</span></button>`).join('')}</div>`:''}
+      ${c.cams.length?camStrip(c.cams):''}
     </div></li>`}).join('');
 
   const pills=[];
@@ -190,6 +198,9 @@ function render(){
   if(bad.length)pills.push(`<div class="pill bad"><strong>Snow or ice reported</strong>${esc(bad.map(r=>r.name+': '+r.pavement).join('; '))}</div>`);
   if(!pills.length)pills.push(`<div class="pill ok"><strong>No alerts or restrictions on the route right now</strong></div>`);
   $('summary').innerHTML=pills.join('');
+  const bk=data.backupCams||[];
+  $('backup').hidden=!bk.length;
+  $('backup-cams').innerHTML=bk.length?camStrip(bk):'';
   showStatus();
 }
 function showStatus(){
@@ -212,7 +223,7 @@ $('dir-out').addEventListener('click',()=>setDir('out'));
 $('dir-home').addEventListener('click',()=>setDir('home'));
 $('depart').addEventListener('change',()=>{store.set('depart-'+dir,$('depart').value);render()});
 $('refresh').addEventListener('click',()=>{load();refreshCams()});
-$('route').addEventListener('click',e=>{const b=e.target.closest('.cam');if(!b)return;$('viewer-img').src=b.dataset.src+'?t='+Date.now();$('viewer-img').alt=b.dataset.cap;$('viewer-cap').textContent=b.dataset.cap;$('viewer').showModal()});
+document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('.cam');if(!b)return;$('viewer-img').src=b.dataset.src+'?t='+Date.now();$('viewer-img').alt=b.dataset.cap;$('viewer-cap').textContent=b.dataset.cap;$('viewer').showModal()});
 $('viewer-close').addEventListener('click',()=>$('viewer').close());
 $('viewer').addEventListener('click',e=>{if(e.target.id==='viewer'||e.target.id==='viewer-img')$('viewer').close()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();refreshCams()}});
