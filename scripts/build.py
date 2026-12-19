@@ -174,6 +174,8 @@ def build_incidents(*feeds):
             a = f["attributes"]
             if a.get("route") not in ROUTES or a["incidentId"] in seen:
                 continue
+            if is_stale(a.get("lastUpdated"), 72):
+                continue
             pts = [(a.get("startLatitude"), a.get("startLongitude")), (a.get("endLatitude"), a.get("endLongitude"))]
             hits = [locate(la, lo) for la, lo in pts if la and lo]
             hits = [h for h in hits if h[0] < 1.5]
