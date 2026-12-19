@@ -3,233 +3,336 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Gorge route check</title>
+<title>Route check</title>
 <meta name="description" content="Live road conditions, weather and cameras for I-84 through the Columbia River Gorge, US-197 and US-97 to Central Oregon.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Route check">
-<meta name="theme-color" content="#13242e">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#fbfbf2,#0d1c24);--card:light-dark(#fff,#13262f);--ink:light-dark(#13242e,#e8eef0);
---mute:light-dark(#5a6a72,#93a7b0);--line:light-dark(#dfe3d8,#21363f);--sea:light-dark(#bfe3ee,#123441);
---route:#d6127e;--brown:light-dark(#a8551b,#e0955c);
---ok:light-dark(#1d6b46,#5fd39a);--warn:light-dark(#9a5b00,#f2b54a);--bad:light-dark(#b3122e,#ff6f86);
---okbg:light-dark(#e3f3ea,#143428);--warnbg:light-dark(#fdf0d8,#3a2c10);--badbg:light-dark(#fde3e7,#43151f)}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,-apple-system,sans-serif;overflow-x:clip;
-padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-header{background:var(--sea);padding:18px 16px 14px}
-h1{font-weight:800;font-size:clamp(28px,7vw,44px);line-height:1.05;margin:0 0 4px;letter-spacing:-.01em}
-h1 b{color:var(--route)}
-.sub{color:var(--mute);font-size:14px;margin:0}
-.wrap{max-width:760px;margin:0 auto}
-.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
-.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;border:1px solid var(--line)}
-.seg button{border:0;background:none;color:var(--ink);font:600 15px Overpass,sans-serif;padding:9px 12px;border-radius:9px;min-height:40px}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-input[type=datetime-local]{font:16px Overpass,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:8px 10px;min-height:46px}
-.btn{font:600 15px Overpass,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 14px;min-height:46px}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--route);outline-offset:2px}
-.status{font-size:13px;color:var(--mute);margin-top:8px}
-.status.stale{color:var(--bad);font-weight:600}
-.summary{padding:14px 16px 4px;display:grid;gap:8px}
-.pill{border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.35}
-.pill strong{display:block;font-weight:800}
-.pill.bad{background:var(--badbg);color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.ok{background:var(--okbg);color:var(--ok)}
-.pill details{color:var(--ink);font-size:14px;margin-top:4px}
-.pill summary{cursor:pointer;color:inherit;font-weight:600}
-.pill pre{white-space:pre-wrap;font:13px/1.45 Overpass,sans-serif;margin:6px 0 0}
-ol.route{list-style:none;margin:0;padding:8px 16px 24px;position:relative}
-ol.route>li{position:relative;padding:0 0 18px 30px}
-ol.route>li::before{content:"";position:absolute;left:9px;top:12px;bottom:-12px;width:4px;background:var(--route);border-radius:2px}
-ol.route>li:last-child::before{display:none}
-.dot{position:absolute;left:1px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--bg);border:4px solid var(--route)}
-.dot.bad{background:var(--bad);border-color:var(--bad)}.dot.warn{background:var(--warn);border-color:var(--warn)}
-.cp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px}
-.cp h2{font-size:20px;font-weight:800;margin:0;line-height:1.15}
-.meta{font-size:13px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap}
-.meta b{color:var(--ink)}
-.note{font-size:14px;color:var(--brown);margin:2px 0 0}
-.wx{display:flex;gap:12px;align-items:baseline;margin:8px 0 2px;flex-wrap:wrap}
-.wx .t{font-size:30px;font-weight:800;line-height:1}
-.wx .s{font-size:15px}
-.wx .w{font-size:13px;color:var(--mute)}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
-.tag{font-size:13px;font-weight:600;padding:3px 8px;border-radius:8px}
-.tag.bad{background:var(--badbg);color:var(--bad)}.tag.warn{background:var(--warnbg);color:var(--warn)}.tag.ok{background:var(--okbg);color:var(--ok)}
-.items{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
-.items li{font-size:14px;line-height:1.4;border-top:1px solid var(--line);padding-top:6px}
-.items .k{font-weight:700}
-.items .m{color:var(--mute);font-size:12px}
-.cams{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:10px -12px 0;padding:0 12px 4px}
-.cam{flex:0 0 78%;max-width:320px;scroll-snap-align:start;margin:0;border:0;padding:0;background:none;color:var(--ink);text-align:left;font:inherit}
-.cam img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:var(--line);display:block}
-.cam span{font-size:12px;color:var(--mute);display:block;margin-top:3px}
-.hours{display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:2px}
-.hours div{flex:0 0 auto;text-align:center;font-size:12px;color:var(--mute);background:var(--bg);border-radius:8px;padding:4px 6px;min-width:46px}
-.hours div b{display:block;color:var(--ink);font-size:14px}
-.hours div.now{outline:2px solid var(--route)}
-section.backup{padding:0 16px 16px}
-section.backup .cams{margin-top:8px}
-footer{padding:8px 16px 40px;font-size:14px;color:var(--mute)}
-footer a{color:var(--route);font-weight:600}
-footer ul{padding-left:18px}
-dialog{border:0;padding:0;background:#000;max-width:100vw;max-height:100vh;width:100vw;height:100vh;margin:0}
-dialog img{width:100%;height:calc(100% - 64px);object-fit:contain;display:block}
-dialog p{color:#fff;margin:0;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px}
-dialog button{font:600 16px Overpass,sans-serif;background:#fff;color:#000;border:0;border-radius:10px;padding:10px 16px;min-height:44px}
-.empty{color:var(--mute);font-size:14px}
-@media(prefers-reduced-motion:no-preference){.cam img{transition:opacity .3s}}
+:root{color-scheme:dark light;
+--bg:#000;--cell:#1c1c1e;--cell2:#2c2c2e;--sep:#38383a;--ink:#fff;--mute:#8e8e93;--soft:#aeaeb2;--chev:#5a5a5e;
+--accent:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--warnInk:#ffb340;--badInk:#ff6961;--warnBg:#3a2a0b;--badBg:#3d1513;--rain:#64d2ff;
+--tab:rgba(22,22,24,.94);--seg:#636366;--tint1:#2e3d45;--tint2:#33413a}
+@media(prefers-color-scheme:light){:root{
+--bg:#f2f2f7;--cell:#fff;--cell2:#e9e9ee;--sep:#c6c6c8;--ink:#000;--mute:#6c6c70;--soft:#48484a;--chev:#c4c4c7;
+--accent:#007aff;--ok:#248a3d;--warn:#c93400;--bad:#d70015;--warnInk:#9a4a00;--badInk:#c4000f;--warnBg:#fff1dc;--badBg:#ffe5e3;--rain:#0071a4;
+--tab:rgba(249,249,249,.94);--seg:#fff;--tint1:#d6dde1;--tint2:#d9ded7}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+.view{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 100px)}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.upd{font-size:13px;color:var(--mute)}.upd.stale{color:var(--badInk);font-weight:600}
+.round{width:44px;height:44px;border-radius:22px;border:0;background:var(--cell);color:var(--accent);display:flex;align-items:center;justify-content:center}
+.round.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+h1{margin:0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:.01em}
+.lede{margin:2px 0 0;font-size:15px;color:var(--mute)}
+.seg{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;background:var(--cell2);border-radius:9px;padding:2px;margin-top:12px}
+.seg button{border:0;border-radius:7px;background:transparent;font-size:13px;font-weight:500;height:32px}
+.seg button[aria-pressed=true]{background:var(--seg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.group{background:var(--cell);border-radius:12px;overflow:hidden;margin-top:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;min-height:44px}
+.pillinput{position:relative;font-size:17px;color:var(--accent);background:var(--cell2);padding:5px 11px;border-radius:7px}
+.pillinput input{position:absolute;inset:0;opacity:0;font-size:16px;width:100%}
+.banner{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 14px;margin-top:12px;text-decoration:none;border:0;width:100%;text-align:left}
+.banner.warn{background:var(--warnBg)}.banner.bad{background:var(--badBg)}.banner.ok{background:var(--cell)}
+.banner b{display:block;font-size:15px}.banner.warn b{color:var(--warnInk)}.banner.bad b{color:var(--badInk)}.banner.ok b{color:var(--ok)}
+.banner span{font-size:13px;color:var(--soft)}
+.banner .more{margin-left:auto;flex:none;font-size:13px;color:var(--mute)}
+.label{margin:22px 16px 6px;font-size:13px;color:var(--mute)}
+.stops{background:var(--cell);border-radius:12px;overflow:hidden}
+.stop{display:flex;align-items:stretch;min-height:56px;padding-left:14px;width:100%;border:0;background:none;text-align:left}
+.stop:active{background:var(--cell2)}
+.rail{width:14px;flex:none;display:flex;flex-direction:column;align-items:center}
+.rail i{width:3px;flex:1;background:var(--accent)}
+.rail b{width:12px;height:12px;border-radius:6px;box-shadow:0 0 0 3px var(--cell);flex:none}
+.stop:first-child .rail i:first-child,.stop:last-child .rail i:last-child{background:transparent}
+.sbody{flex:1;display:flex;align-items:center;gap:10px;padding:9px 14px 9px 12px;border-bottom:.5px solid var(--sep)}
+.stop:last-child .sbody{border-bottom:0}
+.sname{flex:1;display:flex;flex-direction:column;min-width:0}
+.sname b{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sname span{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sname span.warn{color:var(--warnInk)}.sname span.bad{color:var(--badInk)}
+.stemp{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.stemp b{font-size:16px;font-weight:600}.stemp span{font-size:12px;color:var(--mute)}
+.chev{flex:none;color:var(--chev)}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 8px 0 0;color:var(--accent);text-decoration:none;font-size:17px;border:0;background:none}
+.carousel{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:14px -16px 0;padding:0 16px;scrollbar-width:none}
+.carousel::-webkit-scrollbar{display:none}
+.shot{flex:0 0 100%;scroll-snap-align:center;position:relative;border-radius:14px;overflow:hidden;aspect-ratio:4/3;background:var(--tint1);border:0;padding:0}
+.carousel .shot{flex-basis:calc(100% - 8px)}
+.shot img{width:100%;height:100%;object-fit:cover;display:block}
+.shot figcaption{position:absolute;left:0;right:0;bottom:0;padding:24px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;text-align:left}
+.shot figcaption b{font-size:14px}.shot figcaption span{font-size:12px;color:#d1d1d6;flex:none}
+.wx{padding:12px 14px}
+.wxtop{display:flex;align-items:center;gap:14px}
+.wxtop .d{flex:1;display:flex;flex-direction:column}
+.wxtop .d b{font-size:15px}.wxtop .d span{font-size:13px;color:var(--mute)}
+.wxtop .t{font-size:40px;font-weight:300;line-height:1}
+.hours{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:.5px solid var(--sep);margin-top:10px;padding-top:10px;text-align:center}
+.hours div{display:flex;flex-direction:column;gap:2px;border-radius:8px;padding:4px 0}
+.hours div.now{background:var(--cell2)}
+.hours span{font-size:12px;color:var(--mute)}.hours b{font-size:16px}.hours em{font-style:normal;font-size:12px;color:var(--rain)}
+.item{display:flex;gap:12px;padding:10px 14px;align-items:flex-start;border-bottom:.5px solid var(--sep)}
+.item:last-child{border-bottom:0}
+.badge{flex:none;width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#fff}
+.item .tx{display:flex;flex-direction:column;gap:1px}
+.item .tx b{font-size:15px;font-weight:600}.item .tx span{font-size:13px;color:var(--soft)}.item .tx small{font-size:12px;color:var(--mute)}
+.item details{margin-top:4px}.item summary{font-size:13px;color:var(--accent);cursor:pointer}
+.item pre{white-space:pre-wrap;font:13px/1.4 inherit;color:var(--soft);margin:6px 0 0}
+.empty{padding:14px 16px;font-size:15px;color:var(--mute)}
+.camhead{display:flex;justify-content:space-between;align-items:baseline;margin:22px 4px 8px}
+.camhead b{font-size:20px}.camhead span{font-size:13px;color:var(--mute)}
+.camgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{border:0;padding:0;background:none;text-align:left;display:flex;flex-direction:column;gap:5px}
+.tile .im{position:relative;display:block;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--tint1)}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .age{position:absolute;left:6px;top:6px;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff}
+.tile .ttl{font-size:13px;font-weight:500;line-height:1.25;padding:0 2px}
+.foot{font-size:13px;color:var(--mute);margin:16px 16px 0}
+.links a{display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:var(--ink);min-height:44px;padding:0 16px;border-bottom:.5px solid var(--sep);font-size:17px}
+.links a:last-child{border-bottom:0}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--tab);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:.5px solid var(--sep);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 0 calc(env(safe-area-inset-bottom) + 6px);z-index:5}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--mute);font-size:10px;font-weight:500;min-height:44px;position:relative}
+nav.tabs a[aria-current=page]{color:var(--accent)}
+nav.tabs .dotn{position:absolute;top:-2px;left:calc(50% + 6px);min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px}
+dialog{border:0;padding:0;background:#000;color:#fff;max-width:100vw;max-height:100vh;width:100vw;height:100dvh;margin:0}
+dialog::backdrop{background:#000}
+.vw{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.vw .bar{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 4px 16px;gap:8px}
+.vw .bar b{font-size:15px}.vw .bar span{display:block;font-size:12px;color:#aeaeb2}
+.vw .img{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.vw img{max-width:100%;max-height:100%;object-fit:contain}
+.vw .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 16px}
+.vw .nav button,.vw .close{border:0;border-radius:12px;background:#2c2c2e;color:#fff;min-height:44px;font-size:17px;font-weight:600}
+.vw .close{background:none;color:#0a84ff;padding:0 8px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.round.spin svg{animation:none}.carousel{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<header><div class="wrap">
-<h1>Gorge route <b>check</b></h1>
-<p class="sub">I-84 east, US-197 south, US-97 to Eagle Crest. About <span id="miles">200</span> miles.</p>
-<div class="controls">
-<div class="seg" role="group" aria-label="Direction">
-<button id="dir-out" aria-pressed="true">To Eagle Crest</button>
-<button id="dir-home" aria-pressed="false">Home</button>
-</div>
-<input id="depart" type="datetime-local" aria-label="Departure time">
-<button class="btn" id="refresh">Refresh</button>
-</div>
-<div class="status" id="status">Loading…</div>
-</div></header>
-<main class="wrap">
-<section class="summary" id="summary"></section>
-<ol class="route" id="route"></ol>
-<section class="backup" id="backup" hidden><div class="cp">
-<h2>Backup route cameras</h2>
-<p class="note">If I-84 closes: WA-14 east to Maryhill, cross to Biggs, then US-97 south through Wasco and Shaniko to Madras.</p>
-<div id="backup-cams"></div>
-</div></section>
-</main>
-<footer class="wrap">
-<p>Road data refreshes about every 10 minutes from ODOT TripCheck, WSDOT and the National Weather Service. Camera pictures reload every 2 minutes while this page is open. FAA weather cams update about every 10 minutes in daylight and drop off at night. Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there. Heading out, the time you set is when you leave home, about 15 minutes before I-205.</p>
-<ul>
-<li><a href="https://tripcheck.com/">TripCheck map</a> (or dial 511 in Oregon)</li>
-<li><a href="https://tripcheck.com/Pages/RCMap.asp?curRegion=0&mainNav=RoadConditions">TripCheck road and weather reports</a></li>
-<li><a href="https://wsdot.com/travel/real-time/map/">WSDOT travel map</a> (backup route: WA-14 to Biggs, then US-97)</li>
-<li><a href="https://www.weather.gov/pdt/">NWS Pendleton</a> · <a href="https://www.weather.gov/pqr/">NWS Portland</a></li>
-</ul>
-</footer>
-<dialog id="viewer"><img id="viewer-img" alt=""><p><span id="viewer-cap"></span><button id="viewer-close">Close</button></p></dialog>
+<main id="app"><div class="view"><div class="top"><span class="upd">Loading…</span></div><h1>Eagle Crest</h1></div></main>
+<nav class="tabs" aria-label="Sections">
+<a href="#route" id="tab-route"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/></svg>Route</a>
+<a href="#cameras" id="tab-cameras"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>Cameras</a>
+<a href="#alerts" id="tab-alerts"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerts<span class="dotn" id="alert-count" hidden></span></a>
+</nav>
+<dialog id="viewer" aria-label="Camera"><div class="vw">
+<div class="bar"><div><b id="v-title"></b><span id="v-sub"></span></div><button class="close" id="v-close">Done</button></div>
+<div class="img"><img id="v-img" alt=""></div>
+<div class="nav"><button id="v-prev">Previous</button><button id="v-next">Next</button></div>
+</div></dialog>
 <script>
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const DEFAULTS={out:'2026-12-20T09:00',home:'2026-12-22T10:00'};
-let data=null,dir=store.get('dir')||'out',camStamp=Date.now();
+let data=null,dir=store.get('dir')||'out',camSet=store.get('camSet')||'route',camStamp=Date.now(),loading=false,viewList=[],viewIdx=0;
+
 const fmtTime=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const fmtDay=d=>d.toLocaleDateString([], {weekday:'short'});
-const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/6)/10+' hr ago'};
-
-function departTime(){return new Date($('depart').value||DEFAULTS[dir])}
-function setDir(d){
-  dir=d;store.set('dir',d);
-  $('dir-out').setAttribute('aria-pressed',d==='out');$('dir-home').setAttribute('aria-pressed',d==='home');
-  $('depart').value=store.get('depart-'+d)||DEFAULTS[d];
-  render();
+const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return isNaN(m)?'':m<1?'just now':m<60?m+' min ago':m<2880?Math.round(m/60)+' hr ago':Math.round(m/1440)+' days ago'};
+const ICON={
+  chev:'<svg class="chev" width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg>',
+  refresh:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>',
+  warn:c=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></svg>`,
+  check:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+  back:'<svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>',
+  out:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--chev)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>'
+};
+function wxIcon(sky,size){
+  const s=(sky||'').toLowerCase(),st=`width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  const cloud='<path d="M17.5 16H7a4.5 4.5 0 1 1 1-8.9A6 6 0 0 1 19.5 9a3.5 3.5 0 0 1-2 7z"/>';
+  if(/snow/.test(s))return `<svg ${st}>${cloud}<path d="M8 19.5v.01M12 21v.01M16 19.5v.01M10 22v.01M14 22v.01"/></svg>`;
+  if(/rain|shower|drizzle/.test(s))return `<svg ${st}>${cloud}<path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg>`;
+  if(/fog|haze/.test(s))return `<svg ${st}><path d="M4 9h16M3 13h18M5 17h14"/></svg>`;
+  if(/sunny|clear/.test(s)&&!/partly|mostly cloudy/.test(s))return `<svg ${st}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+  return `<svg ${st}>${cloud}</svg>`;
 }
+
+function departTime(){return new Date(store.get('depart-'+dir)||DEFAULTS[dir])}
 function etaFor(mi){
-  const total=data.totalMi, dalles=data.checkpoints.find(c=>c.name==='The Dalles').mi;
-  const from=dir==='out'?mi:total-mi;
-  const split=dir==='out'?dalles:total-dalles;
+  const total=data.totalMi,dalles=data.checkpoints.find(c=>c.name==='The Dalles').mi;
+  const from=dir==='out'?mi:total-mi,split=dir==='out'?dalles:total-dalles;
   let h=(dir==='out'?0.25:0)+(from<=split?from/58:split/58+(from-split)/50);
   if(from>split+0.5)h+=0.25;
   return new Date(departTime().getTime()+h*3600000);
 }
-function hourAt(cp,t){
-  const hs=cp.hourly||[];
-  for(const x of hs){const s=new Date(x.t);if(t>=s&&t<new Date(s.getTime()+3600000))return x}
-  return null;
-}
-function chainLevel(r){return r.chain>=2?'bad':r.chain===1?'warn':'ok'}
-function pavLevel(p){p=(p||'').toLowerCase();return /ice|snow|slush|closed/.test(p)?'bad':/wet|spot/.test(p)?'warn':'ok'}
-function alertLevel(a){return /warning/i.test(a.event)?'bad':'warn'}
-function nearestCp(mi){let b=0;data.checkpoints.forEach((c,i)=>{if(Math.abs(c.mi-mi)<Math.abs(data.checkpoints[b].mi-mi))b=i});return b}
+function hourAt(cp,t){for(const x of cp.hourly||[]){const s=new Date(x.t);if(t>=s&&t<new Date(s.getTime()+3600000))return x}return null}
+const chainLevel=r=>r.chain>=2?'bad':r.chain===1?'warn':'ok';
+const pavLevel=p=>{p=(p||'').toLowerCase();return /ice|snow|slush|closed/.test(p)?'bad':/wet|spot/.test(p)?'warn':'ok'};
+const alertLevel=a=>/warning/i.test(a.event)?'bad':'warn';
+const alertRank=a=>/warning/i.test(a.event)?3:/watch/i.test(a.event)?2:/advisory/i.test(a.event)?1:0;
+const worstOf=l=>l.includes('bad')?'bad':l.includes('warn')?'warn':'ok';
+const COLOR={ok:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)'};
 
-function camStrip(cams){return `<div class="cams">${cams.map(m=>`<button class="cam" data-src="${esc(m.url)}" data-cap="${esc(m.title)}"><img loading="lazy" data-cam="${esc(m.url)}" src="${esc(m.url)}?t=${camStamp}" alt="${esc(m.title)}"><span>${esc(m.title)}${m.taken?' · photo '+esc(ago(m.taken)):''}</span></button>`).join('')}</div>`}
+function model(){
+  const cps=data.checkpoints.map((c,i)=>({...c,idx:i,reports:[],stations:[],incidents:[],cams:[]}));
+  const near=mi=>{let b=0;cps.forEach((c,i)=>{if(Math.abs(c.mi-mi)<Math.abs(cps[b].mi-mi))b=i});return b};
+  for(const k of['reports','stations','incidents','cams'])for(const x of data[k])cps[near(x.mi)][k].push(x);
+  const alertById=Object.fromEntries(data.nwsAlerts.map(a=>[a.id,a]));
+  for(const c of cps){
+    c.eta=etaFor(c.mi);c.wx=hourAt(c,c.eta);c.als=c.alerts.map(id=>alertById[id]).filter(Boolean);
+    c.level=worstOf([...c.als.map(alertLevel),...c.reports.map(chainLevel),...c.reports.map(r=>pavLevel(r.pavement)),...c.incidents.filter(i=>i.kind==='INCIDENT').map(()=>'warn')]);
+    const bits=[];
+    const a=c.als.slice().sort((x,y)=>alertRank(y)-alertRank(x))[0];
+    if(a)bits.push(a.event);
+    const r=c.reports.find(x=>x.chain>=1||pavLevel(x.pavement)!=='ok');
+    if(r)bits.push(pavLevel(r.pavement)!=='ok'?r.pavement:r.chain>=2?'Chain restriction':'Carry chains');
+    const inc=c.incidents.find(x=>x.kind==='INCIDENT');
+    if(inc)bits.push(inc.sub||inc.type);
+    if(!bits.length&&c.wx)bits.push(c.wx.sky);
+    if(!bits.length&&c.note)bits.push(c.note);
+    const sub=bits.slice(0,2);
+    if(c.cams.length)sub.push(c.cams.length+(c.cams.length>1?' cams':' cam'));
+    c.sub=sub.join(' · ');
+    c.mile=Math.round(dir==='out'?c.mi:data.totalMi-c.mi);
+  }
+  return dir==='out'?cps:[...cps].reverse();
+}
+function topBar(){
+  const m=(Date.now()-new Date(data.generated))/60000,down=Object.entries(data.sources).filter(([k,v])=>!v).map(([k])=>k);
+  return `<div class="top"><span class="upd${m>45?' stale':''}" id="upd">Updated ${esc(ago(data.generated))}${down.length?' · '+down.length+' feed'+(down.length>1?'s':'')+' down':''}</span><button class="round${loading?' spin':''}" id="refresh" aria-label="Refresh">${ICON.refresh}</button></div>`;
+}
+function allAlerts(){
+  const out=data.nwsAlerts.map(a=>({rank:alertRank(a),lvl:alertLevel(a),title:a.event,text:a.at.join(', ')+(a.ends?' · until '+fmtDay(new Date(a.ends))+' '+fmtTime(new Date(a.ends)):''),desc:(a.desc||'')+(a.instr?'\n\n'+a.instr:''),src:'NWS'}));
+  for(const a of data.tcAlerts)out.push({rank:3,lvl:'bad',title:a.title+': '+a.area,text:a.text,src:'ODOT'});
+  const chains=data.reports.filter(r=>r.chain>=1);
+  if(chains.length)out.push({rank:chains.some(r=>r.chain>=2)?2.5:1.5,lvl:chains.some(r=>r.chain>=2)?'bad':'warn',title:chains.some(r=>r.chain>=2)?'Chain restriction on the route':'Carry chains or traction tires',text:chains.map(r=>r.chain>=2?r.name+': '+r.chainText:r.name).join(', '),src:'ODOT'});
+  const bad=data.reports.filter(r=>pavLevel(r.pavement)==='bad');
+  if(bad.length)out.push({rank:2.8,lvl:'bad',title:'Snow or ice reported',text:bad.map(r=>r.name+': '+r.pavement).join('; '),src:'ODOT'});
+  return out.sort((a,b)=>b.rank-a.rank);
+}
+function camTile(m,list,i){
+  const age=m.taken?ago(m.taken):'Live';
+  return `<button class="tile" data-list="${esc(list)}" data-i="${i}"><span class="im"><img loading="lazy" data-cam="${esc(m.url)}" src="${esc(m.url)}?t=${camStamp}" alt=""><span class="age">${esc(age)}</span></span><span class="ttl">${esc(m.title)}</span></button>`;
+}
+let lists={};
+
+function viewRoute(stops){
+  const al=allAlerts(),first=al[0];
+  return `<div class="view">${topBar()}
+  <h1>${dir==='out'?'Eagle Crest':'Home'}</h1>
+  <p class="lede">${dir==='out'?'Through the Gorge':'Back through the Gorge'} · ${Math.round(data.totalMi)} mi · about 4 hr</p>
+  <div class="seg" role="group" aria-label="Direction"><button data-dir="out" aria-pressed="${dir==='out'}">To Eagle Crest</button><button data-dir="home" aria-pressed="${dir==='home'}">Home</button></div>
+  <div class="group"><label class="row"><span>${dir==='out'?'Leave home':'Leave Eagle Crest'}</span><span class="pillinput">${esc(fmtDay(departTime()))} ${esc(fmtTime(departTime()))}<input type="datetime-local" id="depart" value="${esc(store.get('depart-'+dir)||DEFAULTS[dir])}" aria-label="Departure time"></span></label></div>
+  ${first?`<a class="banner ${first.lvl}" href="#alerts">${ICON.warn(first.lvl==='bad'?'var(--badInk)':'var(--warnInk)')}<div><b>${esc(first.title)}</b><span>${esc(first.text)}</span></div>${al.length>1?`<span class="more">${al.length-1} more</span>`:''}</a>`:`<div class="banner ok">${ICON.check}<div><b>No alerts on the route</b><span>No NWS alerts or ODOT restrictions right now.</span></div></div>`}
+  <p class="label">Stops</p>
+  <div class="stops">${stops.map(c=>`<a class="stop" href="#stop-${c.idx}" style="text-decoration:none;color:inherit"><span class="rail"><i></i><b style="background:${COLOR[c.level]}"></b><i></i></span><span class="sbody"><span class="sname"><b>${esc(c.name)}</b><span class="${c.level==='ok'?'':c.level}">${esc(c.sub)}</span></span><span class="stemp"><b>${c.wx?esc(c.wx.temp)+'°':'–'}</b><span>${esc(fmtTime(c.eta))}</span></span>${ICON.chev}</span></a>`).join('')}</div>
+  <p class="foot">Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there.${dir==='out'?' Heading out, the time is when you leave home, about 15 minutes before I-205.':''}</p>
+  </div>`;
+}
+function viewStop(c){
+  lists.stop=c.cams;
+  const hrs=(c.hourly||[]).filter(x=>{const s=new Date(x.t);return s>=new Date(c.eta.getTime()-3600000*1.5)}).slice(0,6);
+  const items=[];
+  for(const a of c.als)items.push({bg:alertLevel(a)==='bad'?'var(--bad)':'var(--warn)',g:'!',t:a.event,s:a.area,m:'NWS · until '+(a.ends?fmtDay(new Date(a.ends))+' '+fmtTime(new Date(a.ends)):'further notice'),d:(a.desc||'')+(a.instr?'\n\n'+a.instr:'')});
+  for(const r of c.reports)items.push({bg:COLOR[worstOf([chainLevel(r),pavLevel(r.pavement)])],g:'R',t:r.name+': '+r.pavement,s:[r.chainText,r.weather+(r.temp!=null?', '+r.temp+'°F':''),r.snowDepth?r.snowDepth+'" snow on the ground':'',r.note].filter(Boolean).join('. '),m:'ODOT road report · '+ago(r.updated)});
+  for(const i of c.incidents)items.push({bg:i.kind==='INCIDENT'?'var(--warn)':'var(--mute)',g:i.kind==='INCIDENT'?'!':'W',t:(i.kind==='INCIDENT'?(i.sub||i.type):i.type)+(i.dir?' '+i.dir:''),s:[i.where,i.text].filter(Boolean).join('. '),m:'ODOT · '+(i.severityText||'')+(i.updated?' · updated '+ago(i.updated):'')});
+  for(const s of c.stations.filter(s=>s.temp||s.gust))items.push({bg:'var(--accent)',g:'°',t:s.name,s:[s.temp&&s.temp.replace('F','°F'),s.road&&'road '+s.road.replace('F','°F'),s.wind&&'wind '+s.dir+' '+s.wind,s.gust&&s.gust!=='0 mph'&&'gusts '+s.gust].filter(Boolean).join(', '),m:'ODOT weather station · '+s.updated});
+  return `<div class="view"><div class="top"><a class="back" href="#route">${ICON.back}Route</a><span class="upd">Mile ${c.mile} of ${Math.round(data.totalMi)}</span></div>
+  <h1>${esc(c.name)}</h1><p class="lede">Arrive about ${esc(fmtDay(c.eta))} ${esc(fmtTime(c.eta))}${c.note?' · '+esc(c.note):''}</p>
+  ${c.cams.length?`<div class="carousel">${c.cams.map((m,i)=>`<button class="shot" data-list="stop" data-i="${i}"><img data-cam="${esc(m.url)}" src="${esc(m.url)}?t=${camStamp}" alt="${esc(m.title)}"><figcaption><b>${esc(m.title)}</b><span>${i+1} of ${c.cams.length}${m.taken?' · '+esc(ago(m.taken)):''}</span></figcaption></button>`).join('')}</div>`:''}
+  <div class="group wx">${c.wx?`<div class="wxtop">${wxIcon(c.wx.sky,40)}<div class="d"><b>${esc(c.wx.sky)}</b><span>${c.wx.pop!=null?esc(c.wx.pop)+'% precip · ':''}wind ${esc(c.wx.dir)} ${esc(c.wx.wind)}</span></div><span class="t">${esc(c.wx.temp)}°</span></div>`:`<div class="empty" style="padding:0">${c.wxOk?'Arrival is outside the forecast window.':'Forecast unavailable right now.'}</div>`}
+  ${hrs.length?`<div class="hours">${hrs.map(x=>{const s=new Date(x.t);return `<div class="${c.wx&&x.t===c.wx.t?'now':''}"><span>${esc(s.toLocaleTimeString([], {hour:'numeric'}).replace(':00','').replace(' ',''))}</span><b>${esc(x.temp)}°</b><em>${x.pop!=null?esc(x.pop)+'%':''}</em></div>`}).join('')}</div>`:''}</div>
+  <p class="label">On the road here</p>
+  <div class="group" style="margin-top:0">${items.length?items.map(it=>`<div class="item"><span class="badge" style="background:${it.bg}">${esc(it.g)}</span><div class="tx"><b>${esc(it.t)}</b>${it.s?`<span>${esc(it.s)}</span>`:''}<small>${esc(it.m)}</small>${it.d?`<details><summary>Details</summary><pre>${esc(it.d)}</pre></details>`:''}</div></div>`).join(''):'<div class="empty">Nothing reported near this stop.</div>'}</div>
+  </div>`;
+}
+function viewCameras(stops){
+  let groups=[];
+  if(camSet==='backup'){groups=[{name:'Backup route',meta:'WA-14, Biggs, US-97',cams:data.backupCams||[]}]}
+  else if(camSet==='next'){
+    const now=Date.now();let i=stops.findIndex(c=>c.eta.getTime()>now-10*60000);if(i<0)i=stops.length-3;
+    const pick=stops.slice(Math.max(0,i)).filter(c=>c.cams.length).slice(0,3);
+    groups=pick.map(c=>({name:c.name,meta:'about '+fmtTime(c.eta),cams:c.cams}));
+  }else{
+    const regions=[['Portland and Vancouver',0,22],['Columbia Gorge',22,88],['US-197',88,140],['US-97 to Eagle Crest',140,999]];
+    groups=regions.map(([n,a,b])=>({name:n,cams:data.cams.filter(c=>c.mi>=a&&c.mi<b)})).filter(g=>g.cams.length);
+    if(dir==='home'){groups.reverse();groups.forEach(g=>g.cams=[...g.cams].reverse())}
+    groups.forEach(g=>g.meta=g.cams.length+(g.cams.length===1?' cam':' cams'));
+  }
+  lists={};
+  const total=data.cams.length+(data.backupCams||[]).length;
+  return `<div class="view">${topBar()}<h1>Cameras</h1><p class="lede">${total} cameras · pictures refresh every 2 min</p>
+  <div class="seg" role="group" aria-label="Camera set"><button data-cams="route" aria-pressed="${camSet==='route'}">Route</button><button data-cams="next" aria-pressed="${camSet==='next'}">Next up</button><button data-cams="backup" aria-pressed="${camSet==='backup'}">Backup</button></div>
+  ${groups.length?groups.map((g,gi)=>{lists['g'+gi]=g.cams;return `<div class="camhead"><b>${esc(g.name)}</b><span>${esc(g.meta)}</span></div><div class="camgrid">${g.cams.map((m,i)=>camTile(m,'g'+gi,i)).join('')}</div>`}).join(''):'<p class="foot">No cameras to show.</p>'}
+  ${camSet==='backup'?'<p class="foot">If I-84 closes: WA-14 east to Maryhill, cross to Biggs, then US-97 south through Wasco and Shaniko to Madras.</p>':''}
+  ${camSet==='next'?'<p class="foot">The next three stops with cameras, based on your departure time.</p>':''}
+  </div>`;
+}
+function viewAlerts(stops){
+  const al=allAlerts(),inc=data.incidents.slice().sort((a,b)=>dir==='out'?a.mi-b.mi:b.mi-a.mi);
+  return `<div class="view">${topBar()}<h1>Alerts</h1><p class="lede">Weather alerts, chain rules and road work on the route</p>
+  <div class="group">${al.length?al.map(a=>`<div class="item"><span class="badge" style="background:${COLOR[a.lvl]}">!</span><div class="tx"><b>${esc(a.title)}</b><span>${esc(a.text)}</span><small>${esc(a.src)}</small>${a.desc?`<details><summary>Details</summary><pre>${esc(a.desc)}</pre></details>`:''}</div></div>`).join(''):'<div class="empty">No alerts on the route right now.</div>'}</div>
+  <p class="label">Incidents and road work</p>
+  <div class="group" style="margin-top:0">${inc.length?inc.map(i=>`<div class="item"><span class="badge" style="background:${i.kind==='INCIDENT'?'var(--warn)':'var(--mute)'}">${i.kind==='INCIDENT'?'!':'W'}</span><div class="tx"><b>${esc(i.kind==='INCIDENT'?(i.sub||i.type):i.type)} · ${esc(i.route)}${i.dir?' '+esc(i.dir):''}</b><span>${esc(i.where)}. ${esc(i.text)}</span><small>${esc(i.severityText||'')}${i.updated?' · updated '+esc(ago(i.updated)):''}</small></div></div>`).join(''):'<div class="empty">None reported.</div>'}</div>
+  <p class="label">More</p>
+  <div class="group links" style="margin-top:0">
+  <a href="https://tripcheck.com/">TripCheck map ${ICON.out}</a>
+  <a href="https://wsdot.com/travel/real-time/map/">WSDOT travel map ${ICON.out}</a>
+  <a href="https://www.weather.gov/pdt/">NWS Pendleton ${ICON.out}</a>
+  <a href="https://www.weather.gov/pqr/">NWS Portland ${ICON.out}</a>
+  </div>
+  <p class="foot">Dial 511 in Oregon for road conditions. Data comes from ODOT TripCheck, WSDOT, FAA weather cameras and the National Weather Service, refreshed about every 10 minutes.</p>
+  </div>`;
+}
 function render(){
   if(!data)return;
-  $('miles').textContent=Math.round(data.totalMi);
-  const cps=data.checkpoints.map(c=>({...c,reports:[],stations:[],incidents:[],cams:[]}));
-  for(const k of['reports','stations','incidents','cams'])for(const x of data[k])cps[nearestCp(x.mi)][k].push(x);
-  const alertById=Object.fromEntries(data.nwsAlerts.map(a=>[a.id,a]));
-  const order=dir==='out'?cps:[...cps].reverse();
-  $('route').innerHTML=order.map(c=>{
-    const eta=etaFor(c.mi), h=hourAt(c,eta);
-    const als=c.alerts.map(id=>alertById[id]).filter(Boolean);
-    const worst=[...als.map(alertLevel),...c.reports.map(chainLevel),...c.reports.map(r=>pavLevel(r.pavement)),...c.incidents.filter(i=>i.kind==='INCIDENT').map(()=>'warn')];
-    const lvl=worst.includes('bad')?'bad':worst.includes('warn')?'warn':'';
-    const mile=dir==='out'?c.mi:data.totalMi-c.mi;
-    const hrs=(c.hourly||[]).filter(x=>{const s=new Date(x.t);return s>=new Date(eta.getTime()-2*3600000)&&s<=new Date(eta.getTime()+4*3600000)});
-    return `<li><span class="dot ${lvl}"></span><div class="cp">
-      <div class="meta"><span>Mile <b>${Math.round(mile)}</b></span><span>Arrive about <b>${fmtDay(eta)} ${fmtTime(eta)}</b></span></div>
-      <h2>${esc(c.name)}</h2>${c.note?`<p class="note">${esc(c.note)}</p>`:''}
-      ${h?`<div class="wx"><span class="t">${esc(h.temp)}°</span><span class="s">${esc(h.sky)}</span><span class="w">${h.pop!=null?esc(h.pop)+'% precip · ':''}${esc(h.wind)} ${esc(h.dir)}</span></div>`:`<p class="empty">${c.wxOk?'Arrival is outside the forecast window.':'Forecast unavailable right now.'}</p>`}
-      ${hrs.length?`<div class="hours">${hrs.map(x=>{const s=new Date(x.t);return `<div class="${h&&x.t===h.t?'now':''}">${s.toLocaleTimeString([], {hour:'numeric'})}<b>${esc(x.temp)}°</b>${x.pop!=null?esc(x.pop)+'%':''}</div>`}).join('')}</div>`:''}
-      ${als.length?`<div class="tags">${als.map(a=>`<span class="tag ${alertLevel(a)}">${esc(a.event)}</span>`).join('')}</div>`:''}
-      ${(c.reports.length||c.stations.length||c.incidents.length)?`<ul class="items">
-        ${c.reports.map(r=>`<li><span class="k">${esc(r.name)}:</span> <span class="tag ${pavLevel(r.pavement)}">${esc(r.pavement)}</span> <span class="tag ${chainLevel(r)}">${esc(r.chainText)}</span><br>${esc(r.weather)}${r.temp!=null?', '+esc(r.temp)+'°F':''}${r.snowDepth?', '+esc(r.snowDepth)+'" snow on the ground':''}${r.note?'. '+esc(r.note):''} <span class="m">ODOT report, ${esc(ago(r.updated))}</span></li>`).join('')}
-        ${c.incidents.map(i=>`<li><span class="k">${esc(i.kind==='INCIDENT'?(i.sub||i.type):i.type)}</span> ${esc(i.dir)} · ${esc(i.where)}<br>${esc(i.text)} <span class="m">${esc(i.severityText)}${i.updated?', updated '+esc(ago(i.updated)):''}</span></li>`).join('')}
-        ${c.stations.filter(s=>s.temp||s.gust).map(s=>`<li><span class="k">${esc(s.name)}:</span> ${s.temp?esc(s.temp.replace('F','°F')):''}${s.road?', road '+esc(s.road.replace('F','°F')):''}${s.wind?', wind '+esc(s.wind)+' '+esc(s.dir):''}${s.gust&&s.gust!=='0 mph'?', gusts '+esc(s.gust):''} <span class="m">station, ${esc(s.updated)}</span></li>`).join('')}
-      </ul>`:''}
-      ${c.cams.length?camStrip(c.cams):''}
-    </div></li>`}).join('');
-
-  const pills=[];
-  const allAl=data.nwsAlerts.slice().sort((a,b)=>alertLevel(a)==='bad'?-1:1);
-  for(const a of allAl)pills.push(`<div class="pill ${alertLevel(a)}"><strong>${esc(a.event)}</strong>${esc(a.at.join(', '))}${a.ends?` · until ${esc(fmtDay(new Date(a.ends)))} ${esc(fmtTime(new Date(a.ends)))}`:''}<details><summary>Details</summary><pre>${esc(a.desc)}${a.instr?'\n\n'+esc(a.instr):''}</pre></details></div>`);
-  for(const a of data.tcAlerts)pills.push(`<div class="pill bad"><strong>${esc(a.title)}: ${esc(a.area)}</strong>${esc(a.text)}</div>`);
-  const chains=data.reports.filter(r=>r.chain>=1);
-  if(chains.some(r=>r.chain>=2))pills.push(`<div class="pill bad"><strong>Chain restriction on the route</strong>${esc(chains.filter(r=>r.chain>=2).map(r=>r.name+': '+r.chainText).join('; '))}</div>`);
-  else if(chains.length)pills.push(`<div class="pill warn"><strong>Carry chains or traction tires</strong>${esc(chains.map(r=>r.name).join(', '))}</div>`);
-  const bad=data.reports.filter(r=>pavLevel(r.pavement)==='bad');
-  if(bad.length)pills.push(`<div class="pill bad"><strong>Snow or ice reported</strong>${esc(bad.map(r=>r.name+': '+r.pavement).join('; '))}</div>`);
-  if(!pills.length)pills.push(`<div class="pill ok"><strong>No alerts or restrictions on the route right now</strong></div>`);
-  $('summary').innerHTML=pills.join('');
-  const bk=data.backupCams||[];
-  $('backup').hidden=!bk.length;
-  $('backup-cams').innerHTML=bk.length?camStrip(bk):'';
-  showStatus();
-}
-function showStatus(){
-  if(!data)return;
-  const m=(Date.now()-new Date(data.generated))/60000;
-  const down=Object.entries(data.sources).filter(([k,v])=>!v).map(([k])=>k);
-  $('status').textContent=`Road data updated ${ago(data.generated)}${down.length?' · some feeds failed: '+down.join(', '):''}`;
-  $('status').className='status'+(m>45?' stale':'');
+  const stops=model(),h=location.hash.slice(1)||'route';
+  let tab='route',html;
+  if(h.startsWith('stop-')){const c=stops.find(s=>'stop-'+s.idx===h);html=c?viewStop(c):viewRoute(stops)}
+  else if(h==='cameras'){tab='cameras';html=viewCameras(stops)}
+  else if(h==='alerts'){tab='alerts';html=viewAlerts(stops)}
+  else html=viewRoute(stops);
+  $('app').innerHTML=html;
+  for(const t of['route','cameras','alerts']){if(t===tab)$('tab-'+t).setAttribute('aria-current','page');else $('tab-'+t).removeAttribute('aria-current')}
+  const n=allAlerts().filter(a=>a.lvl==='bad').length;$('alert-count').hidden=!n;$('alert-count').textContent=n;
 }
 function refreshCams(){camStamp=Date.now();document.querySelectorAll('img[data-cam]').forEach(i=>i.src=i.dataset.cam+'?t='+camStamp)}
 async function load(){
-  $('status').textContent='Loading…';
+  loading=true;$('refresh')?.classList.add('spin');
   try{
     const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});
-    if(!r.ok)throw new Error(r.status);
-    data=await r.json();render();
-  }catch(e){$('status').textContent='Could not load road data ('+e.message+'). Check signal and tap Refresh.';$('status').className='status stale'}
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    data=await r.json();loading=false;
+    const y=scrollY;render();scrollTo(0,y);
+  }catch(e){
+    loading=false;$('refresh')?.classList.remove('spin');
+    const u=$('upd')||document.querySelector('.upd');if(u){u.textContent='Could not load road data. Check signal and tap refresh.';u.className='upd stale'}
+  }
 }
-$('dir-out').addEventListener('click',()=>setDir('out'));
-$('dir-home').addEventListener('click',()=>setDir('home'));
-$('depart').addEventListener('change',()=>{store.set('depart-'+dir,$('depart').value);render()});
-$('refresh').addEventListener('click',()=>{load();refreshCams()});
-document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('.cam');if(!b)return;$('viewer-img').src=b.dataset.src+'?t='+Date.now();$('viewer-img').alt=b.dataset.cap;$('viewer-cap').textContent=b.dataset.cap;$('viewer').showModal()});
-$('viewer-close').addEventListener('click',()=>$('viewer').close());
-$('viewer').addEventListener('click',e=>{if(e.target.id==='viewer'||e.target.id==='viewer-img')$('viewer').close()});
+function showCam(){
+  const m=viewList[viewIdx];if(!m)return;
+  $('v-img').src=m.url+'?t='+Date.now();$('v-img').alt=m.title;$('v-title').textContent=m.title;
+  $('v-sub').textContent=(viewIdx+1)+' of '+viewList.length+(m.taken?' · photo '+ago(m.taken):'');
+  $('v-prev').disabled=viewIdx===0;$('v-next').disabled=viewIdx===viewList.length-1;
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-list]');if(!t)return;
+  if(t.id==='refresh'){load();refreshCams();return}
+  if(t.dataset.dir){dir=t.dataset.dir;store.set('dir',dir);render();return}
+  if(t.dataset.cams){camSet=t.dataset.cams;store.set('camSet',camSet);render();return}
+  if(t.dataset.list){viewList=lists[t.dataset.list]||[];viewIdx=+t.dataset.i;showCam();$('viewer').showModal()}
+});
+document.addEventListener('change',e=>{if(e.target.id==='depart'&&e.target.value){store.set('depart-'+dir,e.target.value);render()}});
+$('v-close').addEventListener('click',()=>$('viewer').close());
+$('v-prev').addEventListener('click',()=>{if(viewIdx>0){viewIdx--;showCam()}});
+$('v-next').addEventListener('click',()=>{if(viewIdx<viewList.length-1){viewIdx++;showCam()}});
+let sx=null;$('v-img').addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+$('v-img').addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>50){viewIdx=Math.max(0,Math.min(viewList.length-1,viewIdx+(dx<0?1:-1)));showCam()}});
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();refreshCams()}});
-setInterval(load,5*60000);setInterval(refreshCams,2*60000);setInterval(showStatus,60000);
-$('dir-out').setAttribute('aria-pressed',dir==='out');$('dir-home').setAttribute('aria-pressed',dir==='home');
-$('depart').value=store.get('depart-'+dir)||DEFAULTS[dir];
+setInterval(load,5*60000);setInterval(refreshCams,2*60000);
+setInterval(()=>{const u=$('upd');if(u&&data&&!loading)u.textContent='Updated '+ago(data.generated)},60000);
 load();
 }
 </script>
