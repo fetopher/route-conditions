@@ -106,7 +106,7 @@ dialog button{font:600 16px Overpass,sans-serif;background:#fff;color:#000;borde
 <ol class="route" id="route"></ol>
 </main>
 <footer class="wrap">
-<p>Road data refreshes about every 10 minutes from ODOT TripCheck, WSDOT and the National Weather Service. Camera pictures reload every 2 minutes while this page is open. Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there.</p>
+<p>Road data refreshes about every 10 minutes from ODOT TripCheck, WSDOT and the National Weather Service. Camera pictures reload every 2 minutes while this page is open. Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there. Heading out, the time you set is when you leave home, about 15 minutes before I-205.</p>
 <ul>
 <li><a href="https://tripcheck.com/">TripCheck map</a> (or dial 511 in Oregon)</li>
 <li><a href="https://tripcheck.com/Pages/RCMap.asp?curRegion=0&mainNav=RoadConditions">TripCheck road and weather reports</a></li>
@@ -137,7 +137,7 @@ function etaFor(mi){
   const total=data.totalMi, dalles=data.checkpoints.find(c=>c.name==='The Dalles').mi;
   const from=dir==='out'?mi:total-mi;
   const split=dir==='out'?dalles:total-dalles;
-  let h=from<=split?from/58:split/58+(from-split)/50;
+  let h=(dir==='out'?0.25:0)+(from<=split?from/58:split/58+(from-split)/50);
   if(from>split+0.5)h+=0.25;
   return new Date(departTime().getTime()+h*3600000);
 }
@@ -184,7 +184,7 @@ function render(){
   for(const a of allAl)pills.push(`<div class="pill ${alertLevel(a)}"><strong>${esc(a.event)}</strong>${esc(a.at.join(', '))}${a.ends?` · until ${esc(fmtDay(new Date(a.ends)))} ${esc(fmtTime(new Date(a.ends)))}`:''}<details><summary>Details</summary><pre>${esc(a.desc)}${a.instr?'\n\n'+esc(a.instr):''}</pre></details></div>`);
   for(const a of data.tcAlerts)pills.push(`<div class="pill bad"><strong>${esc(a.title)}: ${esc(a.area)}</strong>${esc(a.text)}</div>`);
   const chains=data.reports.filter(r=>r.chain>=1);
-  if(chains.some(r=>r.chain>=2))pills.push(`<div class="pill bad"><strong>Chains required somewhere on the route</strong>${esc(chains.filter(r=>r.chain>=2).map(r=>r.name+': '+r.chainText).join('; '))}</div>`);
+  if(chains.some(r=>r.chain>=2))pills.push(`<div class="pill bad"><strong>Chain restriction on the route</strong>${esc(chains.filter(r=>r.chain>=2).map(r=>r.name+': '+r.chainText).join('; '))}</div>`);
   else if(chains.length)pills.push(`<div class="pill warn"><strong>Carry chains or traction tires</strong>${esc(chains.map(r=>r.name).join(', '))}</div>`);
   const bad=data.reports.filter(r=>pavLevel(r.pavement)==='bad');
   if(bad.length)pills.push(`<div class="pill bad"><strong>Snow or ice reported</strong>${esc(bad.map(r=>r.name+': '+r.pavement).join('; '))}</div>`);
