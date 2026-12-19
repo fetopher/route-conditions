@@ -100,6 +100,14 @@ def tripcheck():
     return feeds
 
 
+def is_stale(iso, hours):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", iso))
+    except (TypeError, ValueError):
+        return True
+    return (datetime.now(timezone.utc) - t).total_seconds() > hours * 3600
+
+
 def build_reports(d):
     out = []
     for f in (d or {}).get("features", []):
@@ -108,7 +116,7 @@ def build_reports(d):
             continue
         lat, lon = merc_to_ll(g["x"], g["y"])
         dist, mi = locate(lat, lon)
-        if dist > 6:
+        if dist > 6 or is_stale(a.get("entryTime"), 48):
             continue
         zones = "; ".join(z.get("description", "") for z in a.get("snowZones") or [])
         out.append({
