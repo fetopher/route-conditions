@@ -323,6 +323,7 @@ def main():
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "totalMi": round(TOTAL_MI, 1),
         "checkpoints": checkpoints,
+        "route": [[route[i][0], route[i][1], round(cum[i] / 1.609, 2)] for i in range(0, len(route), 2)] + [[route[-1][0], route[-1][1], round(TOTAL_MI, 2)]],
         "nwsAlerts": list(alerts.values()),
         "reports": build_reports(feeds["rw"]),
         "stations": build_stations(feeds["RWIS"]),

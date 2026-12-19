@@ -113,8 +113,13 @@ dialog::backdrop{background:#000}
 .vw .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 16px}
 .vw .nav button,.vw .close{border:0;border-radius:12px;background:#2c2c2e;color:#fff;min-height:44px;font-size:17px;font-weight:600}
 .vw .close{background:none;color:#0a84ff;padding:0 8px}
+.switch{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;border-radius:16px;background:var(--cell2);position:relative;margin:0;cursor:pointer;transition:background .2s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.switch:checked{background:var(--ok)}.switch:checked::after{transform:translateX(20px)}
+.showpassed{display:block;width:100%;border:0;background:var(--cell);color:var(--accent);border-radius:12px;min-height:44px;font-size:15px;margin-bottom:8px}
+.stop.passed{opacity:.45}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.round.spin svg{animation:none}.carousel{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){.switch,.switch::after{transition:none}.round.spin svg{animation:none}.carousel{scroll-behavior:auto}}
 </style>
 </head>
 <body>
@@ -135,6 +140,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const DEFAULTS={out:'2026-12-20T09:00',home:'2026-12-22T10:00'};
+let pos=null,locOn=store.get('loc')==='1',locMsg='',watchId=null,showPassed=false,lastLocRender=0,lastLocMi=null;
 let data=null,dir=store.get('dir')||'out',camSet=store.get('camSet')||'route',camStamp=Date.now(),loading=false,viewList=[],viewIdx=0;
 
 const fmtTime=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
@@ -159,12 +165,60 @@ function wxIcon(sky,size){
 }
 
 function departTime(){return new Date(store.get('depart-'+dir)||DEFAULTS[dir])}
+function travelHours(a,b){
+  const dalles=data.checkpoints.find(c=>c.name==='The Dalles').mi,lo=Math.min(a,b),hi=Math.max(a,b);
+  const slow=Math.max(0,hi-Math.max(lo,dalles)),fast=(hi-lo)-slow;
+  let h=fast/58+slow/50;
+  if(lo<dalles-0.5&&hi>dalles+0.5)h+=0.25;
+  return h;
+}
+function live(){return locOn&&pos&&pos.off<=3&&Date.now()-pos.t<15*60000}
+function behind(mi){return live()&&(dir==='out'?mi<pos.mi-0.3:mi>pos.mi+0.3)}
 function etaFor(mi){
-  const total=data.totalMi,dalles=data.checkpoints.find(c=>c.name==='The Dalles').mi;
-  const from=dir==='out'?mi:total-mi,split=dir==='out'?dalles:total-dalles;
-  let h=(dir==='out'?0.25:0)+(from<=split?from/58:split/58+(from-split)/50);
-  if(from>split+0.5)h+=0.25;
-  return new Date(departTime().getTime()+h*3600000);
+  if(live())return new Date(Date.now()+travelHours(pos.mi,mi)*3600000);
+  const start=dir==='out'?0:data.totalMi;
+  return new Date(departTime().getTime()+((dir==='out'?0.25:0)+travelHours(start,mi))*3600000);
+}
+function nearestOnRoute(lat,lon){
+  const R=data.route,k=Math.cos(lat*Math.PI/180);
+  let best=1e9,bi=0;
+  for(let i=0;i<R.length;i++){const dx=(R[i][0]-lon)*k,dy=R[i][1]-lat,d=dx*dx+dy*dy;if(d<best){best=d;bi=i}}
+  let mi=R[bi][2],off=Math.sqrt(best)*111.2;
+  for(const j of[bi-1,bi+1]){
+    if(j<0||j>=R.length)continue;
+    const ax=R[bi][0]*k,ay=R[bi][1],bx=R[j][0]*k,by=R[j][1],px=lon*k,py=lat;
+    const vx=bx-ax,vy=by-ay,L=vx*vx+vy*vy||1e-12,t=Math.max(0,Math.min(1,((px-ax)*vx+(py-ay)*vy)/L));
+    const d=Math.hypot(px-ax-t*vx,py-ay-t*vy)*111.2;
+    if(d<off){off=d;mi=R[bi][2]+t*(R[j][2]-R[bi][2])}
+  }
+  return {mi,off};
+}
+function onPos(p){
+  if(!data)return;
+  const r=nearestOnRoute(p.coords.latitude,p.coords.longitude);
+  pos={mi:r.mi,off:r.off,acc:p.coords.accuracy,t:Date.now()};
+  locMsg='';
+  const due=Date.now()-lastLocRender>60000||lastLocMi==null||Math.abs(pos.mi-lastLocMi)>=1||(r.off<=3)!==(lastLocMi!=null&&lastLocMi>=0);
+  if(due){lastLocRender=Date.now();lastLocMi=r.off<=3?pos.mi:-1;softRender()}
+}
+function onPosErr(e){
+  locMsg=e.code===1?'Location is turned off for this site. On iPhone: Settings › Privacy & Security › Location Services › Safari Websites › While Using.':'Can’t get your location right now.';
+  softRender();
+}
+function startWatch(){
+  if(!locOn||watchId!=null||!navigator.geolocation)return;
+  watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:30000,timeout:30000});
+}
+function stopWatch(){if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null}}
+function softRender(){if(document.querySelector('dialog[open]'))return;const y=scrollY;render();scrollTo(0,y)}
+function locRow(){
+  let status;
+  if(!locOn)status='Hide stops behind you and time the rest from where you are';
+  else if(locMsg)status=locMsg;
+  else if(!pos)status='Finding you…';
+  else if(pos.off>3)status=`You’re ${Math.round(pos.off/1.609)} mi from the route, so times use your departure time`;
+  else{const near=data.checkpoints.reduce((a,c)=>Math.abs(c.mi-pos.mi)<Math.abs(a.mi-pos.mi)?c:a);const m=Math.round(dir==='out'?pos.mi:data.totalMi-pos.mi);status=`Mile ${m} of ${Math.round(data.totalMi)}, near ${near.name}`}
+  return `<div class="group"><label class="row" style="padding-top:8px;padding-bottom:8px"><span style="display:flex;flex-direction:column;gap:2px"><span>Live location</span><span style="font-size:13px;color:${locMsg?'var(--badInk)':'var(--mute)'}">${esc(status)}</span></span><input type="checkbox" class="switch" id="loc" ${locOn?'checked':''}></label></div>`;
 }
 function hourAt(cp,t){for(const x of cp.hourly||[]){const s=new Date(x.t);if(t>=s&&t<new Date(s.getTime()+3600000))return x}return null}
 const chainLevel=r=>r.chain>=2?'bad':r.chain===1?'warn':'ok';
@@ -180,7 +234,7 @@ function model(){
   for(const k of['reports','stations','incidents','cams'])for(const x of data[k])cps[near(x.mi)][k].push(x);
   const alertById=Object.fromEntries(data.nwsAlerts.map(a=>[a.id,a]));
   for(const c of cps){
-    c.eta=etaFor(c.mi);c.wx=hourAt(c,c.eta);c.als=c.alerts.map(id=>alertById[id]).filter(Boolean);
+    c.passed=behind(c.mi);c.eta=etaFor(c.mi);c.wx=hourAt(c,c.eta);c.als=c.alerts.map(id=>alertById[id]).filter(Boolean);
     c.level=worstOf([...c.als.map(alertLevel),...c.reports.map(chainLevel),...c.reports.map(r=>pavLevel(r.pavement)),...c.incidents.filter(i=>i.kind==='INCIDENT').map(()=>'warn')]);
     const bits=[];
     const a=c.als.slice().sort((x,y)=>alertRank(y)-alertRank(x))[0];
@@ -217,17 +271,20 @@ function camTile(m,list,i){
 }
 let lists={};
 
+const passedN=stops=>stops.filter(c=>c.passed).length;
 function viewRoute(stops){
   const al=allAlerts(),first=al[0];
   return `<div class="view">${topBar()}
   <h1>${dir==='out'?'Eagle Crest':'Home'}</h1>
   <p class="lede">${dir==='out'?'Through the Gorge':'Back through the Gorge'} · ${Math.round(data.totalMi)} mi · about 4 hr</p>
   <div class="seg" role="group" aria-label="Direction"><button data-dir="out" aria-pressed="${dir==='out'}">To Eagle Crest</button><button data-dir="home" aria-pressed="${dir==='home'}">Home</button></div>
-  <div class="group"><label class="row"><span>${dir==='out'?'Leave home':'Leave Eagle Crest'}</span><span class="pillinput">${esc(fmtDay(departTime()))} ${esc(fmtTime(departTime()))}<input type="datetime-local" id="depart" value="${esc(store.get('depart-'+dir)||DEFAULTS[dir])}" aria-label="Departure time"></span></label></div>
+  ${locRow()}
+  ${live()?'':`<div class="group"><label class="row"><span>${dir==='out'?'Leave home':'Leave Eagle Crest'}</span><span class="pillinput">${esc(fmtDay(departTime()))} ${esc(fmtTime(departTime()))}<input type="datetime-local" id="depart" value="${esc(store.get('depart-'+dir)||DEFAULTS[dir])}" aria-label="Departure time"></span></label></div>`}
   ${first?`<a class="banner ${first.lvl}" href="#alerts">${ICON.warn(first.lvl==='bad'?'var(--badInk)':'var(--warnInk)')}<div><b>${esc(first.title)}</b><span>${esc(first.text)}</span></div>${al.length>1?`<span class="more">${al.length-1} more</span>`:''}</a>`:`<div class="banner ok">${ICON.check}<div><b>No alerts on the route</b><span>No NWS alerts or ODOT restrictions right now.</span></div></div>`}
-  <p class="label">Stops</p>
-  <div class="stops">${stops.map(c=>`<a class="stop" href="#stop-${c.idx}" style="text-decoration:none;color:inherit"><span class="rail"><i></i><b style="background:${COLOR[c.level]}"></b><i></i></span><span class="sbody"><span class="sname"><b>${esc(c.name)}</b><span class="${c.level==='ok'?'':c.level}">${esc(c.sub)}</span></span><span class="stemp"><b>${c.wx?esc(c.wx.temp)+'°':'–'}</b><span>${esc(fmtTime(c.eta))}</span></span>${ICON.chev}</span></a>`).join('')}</div>
-  <p class="foot">Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there.${dir==='out'?' Heading out, the time is when you leave home, about 15 minutes before I-205.':''}</p>
+  <p class="label">${live()?'Ahead of you':'Stops'}</p>
+  ${passedN(stops)?`<button class="showpassed" id="showpassed">${showPassed?'Hide':'Show'} ${passedN(stops)} passed stop${passedN(stops)>1?'s':''}</button>`:''}
+  <div class="stops">${stops.filter(c=>showPassed||!c.passed).map(c=>`<a class="stop${c.passed?' passed':''}" href="#stop-${c.idx}" style="text-decoration:none;color:inherit"><span class="rail"><i></i><b style="background:${COLOR[c.level]}"></b><i></i></span><span class="sbody"><span class="sname"><b>${esc(c.name)}</b><span class="${c.level==='ok'?'':c.level}">${esc(c.sub)}</span></span><span class="stemp"><b>${c.wx?esc(c.wx.temp)+'°':'–'}</b><span>${esc(fmtTime(c.eta))}</span></span>${ICON.chev}</span></a>`).join('')}</div>
+  ${live()&&!stops.some(c=>!c.passed)?'<p class="foot">You’ve passed every stop. Switch direction for the trip home.</p>':''}<p class="foot">${live()?'Times count from where you are now. ':''}Arrival times assume 58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there.${dir==='out'?' Heading out, the time is when you leave home, about 15 minutes before I-205.':''}</p>
   </div>`;
 }
 function viewStop(c){
@@ -251,7 +308,7 @@ function viewCameras(stops){
   let groups=[];
   if(camSet==='backup'){groups=[{name:'Backup route',meta:'WA-14, Biggs, US-97',cams:data.backupCams||[]}]}
   else if(camSet==='next'){
-    const now=Date.now();let i=stops.findIndex(c=>c.eta.getTime()>now-10*60000);if(i<0)i=stops.length-3;
+    const now=Date.now();let i=live()?stops.findIndex(c=>!c.passed):stops.findIndex(c=>c.eta.getTime()>now-10*60000);if(i<0)i=stops.length-3;
     const pick=stops.slice(Math.max(0,i)).filter(c=>c.cams.length).slice(0,3);
     groups=pick.map(c=>({name:c.name,meta:'about '+fmtTime(c.eta),cams:c.cams}));
   }else{
@@ -266,7 +323,7 @@ function viewCameras(stops){
   <div class="seg" role="group" aria-label="Camera set"><button data-cams="route" aria-pressed="${camSet==='route'}">Route</button><button data-cams="next" aria-pressed="${camSet==='next'}">Next up</button><button data-cams="backup" aria-pressed="${camSet==='backup'}">Backup</button></div>
   ${groups.length?groups.map((g,gi)=>{lists['g'+gi]=g.cams;return `<div class="camhead"><b>${esc(g.name)}</b><span>${esc(g.meta)}</span></div><div class="camgrid">${g.cams.map((m,i)=>camTile(m,'g'+gi,i)).join('')}</div>`}).join(''):'<p class="foot">No cameras to show.</p>'}
   ${camSet==='backup'?'<p class="foot">If I-84 closes: WA-14 east to Maryhill, cross to Biggs, then US-97 south through Wasco and Shaniko to Madras.</p>':''}
-  ${camSet==='next'?'<p class="foot">The next three stops with cameras, based on your departure time.</p>':''}
+  ${camSet==='next'?(live()?'<p class="foot">The next three stops with cameras ahead of you.</p>':'<p class="foot">The next three stops with cameras, based on your departure time.</p>'):''}
   </div>`;
 }
 function viewAlerts(stops){
@@ -303,7 +360,7 @@ async function load(){
   try{
     const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});
     if(!r.ok)throw new Error('HTTP '+r.status);
-    data=await r.json();loading=false;
+    data=await r.json();loading=false;startWatch();
     const y=scrollY;render();scrollTo(0,y);
   }catch(e){
     loading=false;$('refresh')?.classList.remove('spin');
@@ -319,18 +376,20 @@ function showCam(){
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-list]');if(!t)return;
   if(t.id==='refresh'){load();refreshCams();return}
+  if(t.id==='showpassed'){showPassed=!showPassed;render();return}
   if(t.dataset.dir){dir=t.dataset.dir;store.set('dir',dir);render();return}
   if(t.dataset.cams){camSet=t.dataset.cams;store.set('camSet',camSet);render();return}
   if(t.dataset.list){viewList=lists[t.dataset.list]||[];viewIdx=+t.dataset.i;showCam();$('viewer').showModal()}
 });
-document.addEventListener('change',e=>{if(e.target.id==='depart'&&e.target.value){store.set('depart-'+dir,e.target.value);render()}});
+document.addEventListener('change',e=>{
+  if(e.target.id==='loc'){locOn=e.target.checked;store.set('loc',locOn?'1':'0');if(locOn){locMsg='';startWatch()}else{stopWatch();pos=null}render();return}if(e.target.id==='depart'&&e.target.value){store.set('depart-'+dir,e.target.value);render()}});
 $('v-close').addEventListener('click',()=>$('viewer').close());
 $('v-prev').addEventListener('click',()=>{if(viewIdx>0){viewIdx--;showCam()}});
 $('v-next').addEventListener('click',()=>{if(viewIdx<viewList.length-1){viewIdx++;showCam()}});
 let sx=null;$('v-img').addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
 $('v-img').addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>50){viewIdx=Math.max(0,Math.min(viewList.length-1,viewIdx+(dx<0?1:-1)));showCam()}});
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){load();refreshCams()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();else{load();refreshCams();startWatch()}});
 setInterval(load,5*60000);setInterval(refreshCams,2*60000);
 setInterval(()=>{const u=$('upd');if(u&&data&&!loading)u.textContent='Updated '+ago(data.generated)},60000);
 load();
