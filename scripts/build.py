@@ -10,20 +10,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "site", "data.json")
 UA = "route-conditions (generic client)"
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 TC = "https://www.tripcheck.com/Scripts/map/data/"
-ROUTES = {"I-205", "I-84", "US-197", "US-97"}
-CAM_ROUTES = re.compile(r"^(I-205|I-84|US197|US97|US 97|US-97|US-197)$")
-
 FAA = "https://weathercams.faa.gov/api"
-FAA_CAMS = [
-    ("Shaniko", 45.0258, -120.8373, "Shaniko FAA weather cam, near the US-97 high point",
-     [(13506, "north"), (13507, "east"), (13508, "southeast"), (13509, "northwest")]),
-    ("Cline Butte", 44.2584, -121.2974, "Cline Butte FAA weather cam, next to Eagle Crest",
-     [(13181, "north"), (13182, "southeast"), (13183, "south"), (13184, "west")]),
-]
+CLINE_BUTTE = ("Cline Butte", 44.2584, -121.2974, "Cline Butte FAA weather cam, next to Eagle Crest",
+               [(13181, "north"), (13182, "southeast"), (13183, "south"), (13184, "west")])
 WSDOT_GORGE = {
     "CapeHorn": "Across the river: SR-14 at Cape Horn (WA)",
     "Bridge of the Gods": "Across the river: SR-14 at Bridge of the Gods (WA)",
@@ -33,20 +25,80 @@ WSDOT_GORGE = {
 }
 BACKUP_TC = ["US97 at Biggs Jct", "I-84 at US97 Biggs Jct.", "US97 at Wasco", "US97 at Kent", "US97 at Shaniko NB", "US97 at Shaniko SB"]
 
-CHECKPOINTS = [
-    ("I-205, Vancouver", 45.660, -122.556, ""),
-    ("I-84 at Troutdale", 45.539, -122.387, ""),
-    ("Multnomah Falls", 45.578, -122.115, "2020 burn area: debris-flow and rockfall risk in heavy rain"),
-    ("Cascade Locks", 45.670, -121.890, ""),
-    ("Hood River", 45.708, -121.520, "Gas"),
-    ("The Dalles", 45.601, -121.184, "Gas. Turn south on US-197"),
-    ("Tygh Ridge", 45.3226, -121.1509, "High point, about 2,680 ft"),
-    ("Maupin", 45.175, -121.081, "Maupin grade"),
-    ("US-97 plateau", 44.9934, -120.9951, "Highest point, about 3,325 ft"),
-    ("Cow Canyon", 44.820, -120.935, "Steep grade, shaded curves"),
-    ("Madras", 44.633, -121.129, ""),
-    ("Terrebonne", 44.353, -121.178, ""),
-    ("Eagle Crest", 44.302, -121.268, "Arrive"),
+ROUTE_CONFIGS = [
+    {
+        "id": "gorge", "name": "Gorge", "file": "route.json", "out": "data.json",
+        "via": "through the Gorge",
+        "highways": {"I-205", "I-84", "US-197", "US-97"},
+        "cam_routes": {"I-205", "I-84", "US197", "US97", "US 97", "US-97", "US-197"},
+        "alert_pat": re.compile(r"I-?84|US-?197|US-?97|I-?205|HWY ?(002|004|042|053)|Columbia (River )?Gorge", re.I),
+        "checkpoints": [
+            ("I-205, Vancouver", 45.660, -122.556, ""),
+            ("I-84 at Troutdale", 45.539, -122.387, ""),
+            ("Multnomah Falls", 45.578, -122.115, "2020 burn area: debris-flow and rockfall risk in heavy rain"),
+            ("Cascade Locks", 45.670, -121.890, ""),
+            ("Hood River", 45.708, -121.520, "Gas"),
+            ("The Dalles", 45.601, -121.184, "Gas. Turn south on US-197"),
+            ("Tygh Ridge", 45.3226, -121.1509, "High point, about 2,680 ft"),
+            ("Maupin", 45.175, -121.081, "Maupin grade"),
+            ("US-97 plateau", 44.9934, -120.9951, "Highest point, about 3,325 ft"),
+            ("Cow Canyon", 44.820, -120.935, "Steep grade, shaded curves"),
+            ("Madras", 44.633, -121.129, ""),
+            ("Terrebonne", 44.353, -121.178, ""),
+            ("Eagle Crest", 44.302, -121.268, "Arrive"),
+        ],
+        "speeds": [("I-205, Vancouver", 58), ("The Dalles", 50)],
+        "stops": [("The Dalles", 15)],
+        "speed_note": "58 mph on I-84, 50 mph after The Dalles and a 15-minute stop there",
+        "regions": [("Portland and Vancouver", 0), ("Columbia Gorge", 22), ("US-197", 88), ("US-97 to Eagle Crest", 140)],
+        "urban": [(0, 22)],
+        "faa": [
+            ("Shaniko", 45.0258, -120.8373, "Shaniko FAA weather cam, near the US-97 high point",
+             [(13506, "north"), (13507, "east"), (13508, "southeast"), (13509, "northwest")]),
+            CLINE_BUTTE,
+        ],
+        "wsdot_extra": WSDOT_GORGE,
+        "backup": True,
+        "backup_note": "If I-84 closes: WA-14 east to Maryhill, cross to Biggs, then US-97 south through Wasco and Shaniko to Madras.",
+    },
+    {
+        "id": "santiam", "name": "Santiam Pass", "file": "route-santiam.json", "out": "data-santiam.json",
+        "via": "over Santiam Pass",
+        "highways": {"I-205", "I-5", "OR-22", "US-20", "OR-126"},
+        "cam_routes": {"I-205", "I-5", "OR22", "US20", "OR126"},
+        "alert_pat": re.compile(r"Santiam|\b(Sisters|Detroit|Marion Forks|Idanha|Mill City|Gates|Stayton|Lyons|Hoodoo|Suttle Lake|Black Butte|Camp Sherman|Cline Falls|Eagle Crest)\b"
+                                r"|I-?205|I-5[^.;]*\b(Portland|Tualatin|Wilsonville|Woodburn|Salem|Keizer|Aurora|Donald)\b|ORE?-? ?22\b[^.;]*\bSalem\b"),
+        "checkpoints": [
+            ("I-205, Vancouver", 45.660, -122.556, ""),
+            ("I-205 at Oregon City", 45.367, -122.596, ""),
+            ("I-5 at Wilsonville", 45.300, -122.770, ""),
+            ("Salem", 44.9078, -122.9639, "Gas and food. Turn east on OR-22"),
+            ("OR-22 at Stayton", 44.80, -122.79, ""),
+            ("Mill City", 44.754, -122.477, "2020 burn area: rockfall risk in heavy rain"),
+            ("Detroit", 44.7262, -122.1356, "Detroit Lake. Climb starts here"),
+            ("Marion Forks", 44.6107, -121.9475, "About 2,500 ft"),
+            ("Santiam Junction", 44.4363, -121.9381, "Join US-20 east, about 3,750 ft"),
+            ("Santiam Pass", 44.422, -121.8573, "Summit, 4,817 ft. Hoodoo turnoff"),
+            ("Camp Sherman junction", 44.3862, -121.6646, "Suttle Lake and Black Butte"),
+            ("Sisters", 44.291, -121.549, "Gas. Take OR-126 toward Redmond"),
+            ("Eagle Crest", 44.302, -121.268, "Arrive"),
+        ],
+        "speeds": [("I-205, Vancouver", 58), ("Salem", 50), ("Detroit", 40), ("Sisters", 50)],
+        "stops": [("Salem", 15)],
+        "speed_note": "58 mph to Salem, 50 mph up the canyon, 40 mph from Detroit over the pass, 50 mph after Sisters and a 15-minute stop in Salem",
+        "regions": [("Portland to Salem", 0), ("North Santiam Canyon", "Salem"), ("Santiam Pass", "Marion Forks"), ("Sisters to Eagle Crest", "Sisters")],
+        "urban": [(0, 46), (60, 74)],
+        "faa": [
+            ("McCully Mtn", 44.7633, -122.6312, "McCully Mountain FAA weather cam, above the canyon near Lyons",
+             [(13254, "east"), (13253, "northeast")]),
+            ("Henkle Butte", 44.3355, -121.4859, "Henkle Butte FAA weather cam, east of Sisters",
+             [(13260, "northwest"), (13257, "northeast"), (13258, "southeast")]),
+            CLINE_BUTTE,
+        ],
+        "wsdot_extra": {},
+        "backup": False,
+        "backup_note": "",
+    },
 ]
 
 
@@ -85,23 +137,32 @@ def km(lat1, lon1, lat2, lon2):
     return 12742 * math.asin(math.sqrt(a))
 
 
-route = json.load(open(os.path.join(ROOT, "route.json")))
-cum = [0.0]
-for i in range(1, len(route)):
-    a, b = route[i - 1], route[i]
-    cum.append(cum[-1] + km(a[1], a[0], b[1], b[0]))
-TOTAL_MI = cum[-1] / 1.609
+class Route:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.pts = json.load(open(os.path.join(ROOT, cfg["file"])))
+        self.cum = [0.0]
+        for i in range(1, len(self.pts)):
+            a, b = self.pts[i - 1], self.pts[i]
+            self.cum.append(self.cum[-1] + km(a[1], a[0], b[1], b[0]))
+        self.total_mi = self.cum[-1] / 1.609
 
+    def locate(self, lat, lon):
+        best, bi = 1e9, 0
+        for i, (x, y) in enumerate(self.pts):
+            if abs(y - lat) > 0.2 or abs(x - lon) > 0.3:
+                continue
+            d = km(lat, lon, y, x)
+            if d < best:
+                best, bi = d, i
+        return best, round(self.cum[bi] / 1.609, 1)
 
-def locate(lat, lon):
-    best, bi = 1e9, 0
-    for i, (x, y) in enumerate(route):
-        if abs(y - lat) > 0.2 or abs(x - lon) > 0.3:
-            continue
-        d = km(lat, lon, y, x)
-        if d < best:
-            best, bi = d, i
-    return best, round(cum[bi] / 1.609, 1)
+    def cp_mi(self, name):
+        cp = next(c for c in self.cfg["checkpoints"] if c[0] == name)
+        return self.locate(cp[1], cp[2])[1]
+
+    def mile_of(self, ref):
+        return ref if isinstance(ref, (int, float)) else max(0, self.cp_mi(ref) - 1)
 
 
 def clean(s):
@@ -127,14 +188,14 @@ def is_stale(iso, hours):
     return (datetime.now(timezone.utc) - t).total_seconds() > hours * 3600
 
 
-def build_reports(d):
+def build_reports(r, d):
     out = []
     for f in (d or {}).get("features", []):
         a, g = f["attributes"], f.get("geometry") or {}
         if "x" not in g:
             continue
         lat, lon = merc_to_ll(g["x"], g["y"])
-        dist, mi = locate(lat, lon)
+        dist, mi = r.locate(lat, lon)
         if dist > 6 or is_stale(a.get("entryTime"), 48):
             continue
         zones = "; ".join(z.get("description", "") for z in a.get("snowZones") or [])
@@ -149,13 +210,13 @@ def build_reports(d):
     return out
 
 
-def build_stations(d):
+def build_stations(r, d):
     out = []
     for f in (d or {}).get("features", []):
         a = f["attributes"]
         if a.get("latitude") is None:
             continue
-        dist, mi = locate(a["latitude"], a["longitude"])
+        dist, mi = r.locate(a["latitude"], a["longitude"])
         if dist > 3:
             continue
         out.append({
@@ -167,17 +228,17 @@ def build_stations(d):
     return out
 
 
-def build_incidents(*feeds):
+def build_incidents(r, *feeds):
     out, seen = [], set()
     for d in feeds:
         for f in (d or {}).get("features", []):
             a = f["attributes"]
-            if a.get("route") not in ROUTES or a["incidentId"] in seen:
+            if a.get("route") not in r.cfg["highways"] or a["incidentId"] in seen:
                 continue
             if is_stale(a.get("lastUpdated"), 72):
                 continue
             pts = [(a.get("startLatitude"), a.get("startLongitude")), (a.get("endLatitude"), a.get("endLongitude"))]
-            hits = [locate(la, lo) for la, lo in pts if la and lo]
+            hits = [r.locate(la, lo) for la, lo in pts if la and lo]
             hits = [h for h in hits if h[0] < 1.5]
             if not hits:
                 continue
@@ -193,9 +254,9 @@ def build_incidents(*feeds):
     return out
 
 
-def build_alerts(d):
+def build_alerts(r, d):
     out = []
-    pat = re.compile(r"I-?84|US-?197|US-?97|I-?205|HWY ?(002|004|042|053)|Columbia (River )?Gorge", re.I)
+    pat = r.cfg["alert_pat"]
     for f in (d or {}).get("features", []):
         a = f["attributes"]
         if a.get("alertType") == "ALRTWTHR" or a.get("title") == "Weather Alert":
@@ -208,13 +269,13 @@ def build_alerts(d):
     return out
 
 
-def build_cams(tc, wsdot):
+def build_cams(r, tc, wsdot):
     cams = []
     for f in (tc or {}).get("features", []):
         a = f["attributes"]
-        if not CAM_ROUTES.match((a.get("route") or "").strip()):
+        if (a.get("route") or "").strip().upper() not in r.cfg["cam_routes"]:
             continue
-        dist, mi = locate(a["latitude"], a["longitude"])
+        dist, mi = r.locate(a["latitude"], a["longitude"])
         if dist > 0.8:
             continue
         cams.append({"mi": mi, "title": a["title"], "src": "tripcheck",
@@ -226,38 +287,42 @@ def build_cams(tc, wsdot):
         lat, lon = merc_to_ll(g["x"], g["y"])
         if lat < 45.6:
             continue
-        dist, mi = locate(lat, lon)
+        dist, mi = r.locate(lat, lon)
         if dist > 0.5:
             continue
         cams.append({"mi": mi, "title": a["CameraTitle"], "src": "wsdot", "url": a["ImageURL"]})
     for f in (wsdot or {}).get("features", []):
         a, g = f["attributes"], f.get("geometry") or {}
         t = a.get("CameraTitle") or ""
-        label = next((v for k, v in WSDOT_GORGE.items() if k in t), None)
+        label = next((v for k, v in r.cfg["wsdot_extra"].items() if k in t), None)
         if not label or "x" not in g:
             continue
         lat, lon = merc_to_ll(g["x"], g["y"])
-        cams.append({"mi": locate(lat, lon)[1], "title": label, "src": "wsdot", "url": a["ImageURL"]})
+        cams.append({"mi": r.locate(lat, lon)[1], "title": label, "src": "wsdot", "url": a["ImageURL"]})
     cams.sort(key=lambda c: c["mi"])
-    urban, rest = [c for c in cams if c["mi"] < 22], [c for c in cams if c["mi"] >= 22]
+    in_urban = lambda mi: any(a <= mi < b for a, b in r.cfg["urban"])
+    urban, rest = [c for c in cams if in_urban(c["mi"])], [c for c in cams if not in_urban(c["mi"])]
     thinned, last = [], -99
     for c in urban:
         if c["mi"] - last >= 3:
             thinned.append(c)
             last = c["mi"]
-    out, seen = [], set()
+    out, seen, titles = [], set(), {}
     for c in thinned + rest:
         if c["url"] in seen:
             continue
         seen.add(c["url"])
+        titles[c["title"]] = titles.get(c["title"], 0) + 1
+        if titles[c["title"]] > 1:
+            c["title"] += f" (view {titles[c['title']]})"
         out.append(c)
     return out
 
 
-def faa_cams():
+def faa_cams(r):
     out = []
-    for site, lat, lon, label, cams in FAA_CAMS:
-        mi = locate(lat, lon)[1]
+    for site, lat, lon, label, cams in r.cfg["faa"]:
+        mi = r.locate(lat, lon)[1]
         for cam_id, facing in cams:
             last = get(f"{FAA}/cameras/{cam_id}/images/last/1", tries=2, ua=BROWSER_UA, referer="https://weathercams.faa.gov/map")
             img = ((last or {}).get("payload") or [None])[0]
@@ -268,8 +333,10 @@ def faa_cams():
     return out
 
 
-def backup_cams(tc, wsdot):
+def backup_cams(r, tc, wsdot):
     out = []
+    if not r.cfg["backup"]:
+        return out
     for f in (wsdot or {}).get("features", []):
         a = f["attributes"]
         if "SR14 Maryhill" in (a.get("CameraTitle") or ""):
@@ -303,42 +370,59 @@ def nws_point(cp):
     return hourly, alerts
 
 
-def main():
-    feeds = tripcheck()
-    wsdot = get("https://data.wsdot.wa.gov/travelcenter/Cameras.json")
+def build_route(cfg, feeds, wsdot):
+    r = Route(cfg)
+    cps_cfg = cfg["checkpoints"]
     with ThreadPoolExecutor(5) as ex:
-        wx = list(ex.map(nws_point, CHECKPOINTS))
+        wx = list(ex.map(nws_point, cps_cfg))
     alerts = {}
     checkpoints = []
-    for cp, (hourly, al) in zip(CHECKPOINTS, wx):
+    for cp, (hourly, al) in zip(cps_cfg, wx):
         name, lat, lon, note = cp
-        mi = locate(lat, lon)[1]
+        mi = r.locate(lat, lon)[1]
         ids = []
         for x in al or []:
             alerts.setdefault(x["id"], dict(x, at=[]))["at"].append(name)
             ids.append(x["id"])
         checkpoints.append({"name": name, "mi": mi, "lat": lat, "lon": lon, "note": note,
                             "hourly": (hourly or [])[:96], "alerts": ids, "wxOk": hourly is not None})
+    regions = [[name, r.mile_of(ref)] for name, ref in cfg["regions"]]
+    for i, reg in enumerate(regions):
+        reg.append(regions[i + 1][1] if i + 1 < len(regions) else 9999)
     data = {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "totalMi": round(TOTAL_MI, 1),
+        "meta": {
+            "id": cfg["id"], "name": cfg["name"], "via": cfg["via"],
+            "speeds": [[r.cp_mi(n), mph] for n, mph in cfg["speeds"]],
+            "stops": [[r.cp_mi(n), mins / 60] for n, mins in cfg["stops"]],
+            "speedNote": cfg["speed_note"], "regions": regions, "backupNote": cfg["backup_note"],
+        },
+        "totalMi": round(r.total_mi, 1),
         "checkpoints": checkpoints,
-        "route": [[route[i][0], route[i][1], round(cum[i] / 1.609, 2)] for i in range(0, len(route), 2)] + [[route[-1][0], route[-1][1], round(TOTAL_MI, 2)]],
+        "route": [[r.pts[i][0], r.pts[i][1], round(r.cum[i] / 1.609, 2)] for i in range(0, len(r.pts), 2)] + [[r.pts[-1][0], r.pts[-1][1], round(r.total_mi, 2)]],
         "nwsAlerts": list(alerts.values()),
-        "reports": build_reports(feeds["rw"]),
-        "stations": build_stations(feeds["RWIS"]),
-        "incidents": build_incidents(feeds["INCD"], feeds["EVENT"]),
-        "tcAlerts": build_alerts(feeds["ALRT"]),
-        "cams": sorted(build_cams(feeds["cctvinventory"], wsdot) + faa_cams(), key=lambda c: c["mi"]),
-        "backupCams": backup_cams(feeds["cctvinventory"], wsdot),
+        "reports": build_reports(r, feeds["rw"]),
+        "stations": build_stations(r, feeds["RWIS"]),
+        "incidents": build_incidents(r, feeds["INCD"], feeds["EVENT"]),
+        "tcAlerts": build_alerts(r, feeds["ALRT"]),
+        "cams": sorted(build_cams(r, feeds["cctvinventory"], wsdot) + faa_cams(r), key=lambda c: c["mi"]),
+        "backupCams": backup_cams(r, feeds["cctvinventory"], wsdot),
         "sources": {k: v is not None for k, v in dict(feeds, wsdot=wsdot).items()},
     }
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w") as f:
+    out = os.path.join(ROOT, "site", cfg["out"])
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as f:
         json.dump(data, f, separators=(",", ":"))
-    print(f"ok: {len(data['cams'])} cams + {len(data['backupCams'])} backup, {len(data['reports'])} reports, {len(data['stations'])} stations, "
+    print(f"{cfg['id']}: {len(data['cams'])} cams + {len(data['backupCams'])} backup, {len(data['reports'])} reports, {len(data['stations'])} stations, "
           f"{len(data['incidents'])} incidents, {len(data['tcAlerts'])} tc alerts, {len(data['nwsAlerts'])} nws alerts, "
           f"{sum(c['wxOk'] for c in checkpoints)}/{len(checkpoints)} forecasts")
+
+
+def main():
+    feeds = tripcheck()
+    wsdot = get("https://data.wsdot.wa.gov/travelcenter/Cameras.json")
+    for cfg in ROUTE_CONFIGS:
+        build_route(cfg, feeds, wsdot)
 
 
 if __name__ == "__main__":
