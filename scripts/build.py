@@ -99,6 +99,35 @@ ROUTE_CONFIGS = [
         "backup": False,
         "backup_note": "",
     },
+    {
+        "id": "hood", "name": "Mt Hood", "file": "route-hood.json", "out": "data-hood.json",
+        "via": "over Mt Hood",
+        "highways": {"I-205", "I-84", "US-26", "US-97"},
+        "cam_routes": {"I-205", "I-84", "US26", "US97", "US 97", "US-97"},
+        "alert_pat": re.compile(r"\b(Mt\.? Hood|Mount Hood|Government Camp|Sandy|Welches|Zigzag|Rhododendron|Brightwood|Timberline|Blue Box|Wapinitia|Warm Springs|Madras|Terrebonne|Eagle Crest)\b"
+                                r"|I-?205|US-?26[^.;]*\b(Gresham|Sandy|Hood|Government|Warm Springs|Madras)\b|US-?97[^.;]*\b(Madras|Culver|Terrebonne|Redmond)\b"),
+        "checkpoints": [
+            ("I-205, Vancouver", 45.660, -122.556, ""),
+            ("Gresham", 45.4995, -122.4115, "Join US-26 east"),
+            ("Sandy", 45.397, -122.261, "Gas. Last big town before the climb"),
+            ("Rhododendron", 45.326, -121.900, "About 1,700 ft"),
+            ("Government Camp", 45.3026, -121.7542, "About 3,900 ft. Ski area traffic"),
+            ("Blue Box Pass", 45.2096, -121.6990, "Highest point, about 4,020 ft"),
+            ("Warm Springs", 44.763, -121.266, "Steep grade down into the Deschutes canyon. Gas"),
+            ("Madras", 44.633, -121.129, "Gas. Join US-97 south"),
+            ("Terrebonne", 44.353, -121.178, ""),
+            ("Eagle Crest", 44.302, -121.268, "Arrive"),
+        ],
+        "speeds": [("I-205, Vancouver", 50), ("Sandy", 42), ("Warm Springs", 55)],
+        "stops": [("Madras", 15)],
+        "speed_note": "50 mph to Sandy, 42 mph over the mountain, 55 mph after Warm Springs and a 15-minute stop in Madras",
+        "regions": [("Portland to Sandy", 0), ("Mt Hood", "Rhododendron"), ("Warm Springs to Eagle Crest", 90)],
+        "urban": [(0, 30)],
+        "faa": [CLINE_BUTTE],
+        "wsdot_extra": {},
+        "backup": False,
+        "backup_note": "",
+    },
 ]
 
 
