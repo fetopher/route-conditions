@@ -13,7 +13,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = "route-conditions (generic client)"
 BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 TC = "https://www.tripcheck.com/Scripts/map/data/"
+TC_FEEDS = ["rw", "RWIS", "INCD", "EVENT", "ALRT", "cctvinventory"]
 FAA = "https://weathercams.faa.gov/api"
+FETCH_WORKERS = 16
 CLINE_BUTTE = ("Cline Butte", 44.2584, -121.2974, "Cline Butte FAA weather cam, next to Eagle Crest",
                [(13181, "north"), (13182, "southeast"), (13183, "south"), (13184, "west")])
 WSDOT_GORGE = {
@@ -200,13 +202,8 @@ def clean(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def tripcheck():
-    feeds = {}
-    with ThreadPoolExecutor(6) as ex:
-        names = ["rw", "RWIS", "INCD", "EVENT", "ALRT", "cctvinventory"]
-        for n, d in zip(names, ex.map(lambda n: get(TC + n + ".js", accept="*/*", ua=BROWSER_UA), names)):
-            feeds[n] = d
-    return feeds
+def tripcheck(name):
+    return get(TC + name + ".js", accept="*/*", ua=BROWSER_UA)
 
 
 def is_stale(iso, hours):
@@ -348,13 +345,16 @@ def build_cams(r, tc, wsdot):
     return out
 
 
-def faa_cams(r):
+def faa_latest(cam_id):
+    return get(f"{FAA}/cameras/{cam_id}/images/last/1", tries=2, ua=BROWSER_UA, referer="https://weathercams.faa.gov/map")
+
+
+def faa_cams(r, latest):
     out = []
     for site, lat, lon, label, cams in r.cfg["faa"]:
         mi = r.locate(lat, lon)[1]
         for cam_id, facing in cams:
-            last = get(f"{FAA}/cameras/{cam_id}/images/last/1", tries=2, ua=BROWSER_UA, referer="https://weathercams.faa.gov/map")
-            img = ((last or {}).get("payload") or [None])[0]
+            img = ((latest[cam_id] or {}).get("payload") or [None])[0]
             if not img or is_stale(img.get("imageDatetime", "").replace("Z", "+00:00"), 3):
                 continue
             out.append({"mi": mi, "title": f"{label}, looking {facing}", "src": "faa",
@@ -379,38 +379,47 @@ def backup_cams(r, tc, wsdot):
     return out
 
 
-def nws_point(cp):
-    name, lat, lon, note = cp
+def nws_hourly(lat, lon):
     p = get(f"https://api.weather.gov/points/{lat:.4f},{lon:.4f}", accept="application/geo+json")
-    hourly, alerts = None, None
-    if p:
-        h = get(p["properties"]["forecastHourly"], accept="application/geo+json")
-        if h:
-            hourly = [{"t": x["startTime"], "temp": x["temperature"], "pop": (x.get("probabilityOfPrecipitation") or {}).get("value"),
-                       "wind": x.get("windSpeed"), "dir": x.get("windDirection"), "sky": x.get("shortForecast")}
-                      for x in h["properties"]["periods"]]
+    h = p and get(p["properties"]["forecastHourly"], accept="application/geo+json")
+    if not h:
+        return None
+    return [{"t": x["startTime"], "temp": x["temperature"], "pop": (x.get("probabilityOfPrecipitation") or {}).get("value"),
+             "wind": x.get("windSpeed"), "dir": x.get("windDirection"), "sky": x.get("shortForecast")}
+            for x in h["properties"]["periods"]]
+
+
+def nws_alerts(lat, lon):
     a = get(f"https://api.weather.gov/alerts/active?point={lat:.4f},{lon:.4f}", accept="application/geo+json")
-    if a:
-        alerts = [{"id": x["properties"]["id"], "event": x["properties"]["event"], "severity": x["properties"]["severity"],
-                   "headline": x["properties"].get("headline"), "area": x["properties"].get("areaDesc"),
-                   "ends": x["properties"].get("ends") or x["properties"].get("expires"),
-                   "desc": x["properties"].get("description"), "instr": x["properties"].get("instruction")}
-                  for x in a.get("features", [])]
-    return hourly, alerts
+    return [{"id": x["properties"]["id"], "event": x["properties"]["event"], "severity": x["properties"]["severity"],
+             "headline": x["properties"].get("headline"), "area": x["properties"].get("areaDesc"),
+             "ends": x["properties"].get("ends") or x["properties"].get("expires"),
+             "desc": x["properties"].get("description"), "instr": x["properties"].get("instruction")}
+            for x in (a or {}).get("features", [])]
 
 
-def build_route(cfg, feeds, wsdot):
+def fetch_all(configs):
+    points = {(lat, lon) for cfg in configs for _, lat, lon, _ in cfg["checkpoints"]}
+    cam_ids = {cam_id for cfg in configs for *_, cams in cfg["faa"] for cam_id, _ in cams}
+    with ThreadPoolExecutor(FETCH_WORKERS) as ex:
+        feeds = {n: ex.submit(tripcheck, n) for n in TC_FEEDS}
+        wsdot = ex.submit(get, "https://data.wsdot.wa.gov/travelcenter/Cameras.json")
+        hourly = {p: ex.submit(nws_hourly, *p) for p in points}
+        alerts = {p: ex.submit(nws_alerts, *p) for p in points}
+        faa = {c: ex.submit(faa_latest, c) for c in cam_ids}
+    done = lambda futures: {k: f.result() for k, f in futures.items()}
+    return done(feeds), wsdot.result(), done(hourly), done(alerts), done(faa)
+
+
+def build_route(cfg, feeds, wsdot, hourly_at, alerts_at, faa):
     r = Route(cfg)
-    cps_cfg = cfg["checkpoints"]
-    with ThreadPoolExecutor(5) as ex:
-        wx = list(ex.map(nws_point, cps_cfg))
     alerts = {}
     checkpoints = []
-    for cp, (hourly, al) in zip(cps_cfg, wx):
-        name, lat, lon, note = cp
+    for name, lat, lon, note in cfg["checkpoints"]:
+        hourly = hourly_at[lat, lon]
         mi = r.locate(lat, lon)[1]
         ids = []
-        for x in al or []:
+        for x in alerts_at[lat, lon]:
             alerts.setdefault(x["id"], dict(x, at=[]))["at"].append(name)
             ids.append(x["id"])
         checkpoints.append({"name": name, "mi": mi, "lat": lat, "lon": lon, "note": note,
@@ -434,7 +443,7 @@ def build_route(cfg, feeds, wsdot):
         "stations": build_stations(r, feeds["RWIS"]),
         "incidents": build_incidents(r, feeds["INCD"], feeds["EVENT"]),
         "tcAlerts": build_alerts(r, feeds["ALRT"]),
-        "cams": sorted(build_cams(r, feeds["cctvinventory"], wsdot) + faa_cams(r), key=lambda c: c["mi"]),
+        "cams": sorted(build_cams(r, feeds["cctvinventory"], wsdot) + faa_cams(r, faa), key=lambda c: c["mi"]),
         "backupCams": backup_cams(r, feeds["cctvinventory"], wsdot),
         "sources": {k: v is not None for k, v in dict(feeds, wsdot=wsdot).items()},
     }
@@ -448,10 +457,9 @@ def build_route(cfg, feeds, wsdot):
 
 
 def main():
-    feeds = tripcheck()
-    wsdot = get("https://data.wsdot.wa.gov/travelcenter/Cameras.json")
+    fetched = fetch_all(ROUTE_CONFIGS)
     for cfg in ROUTE_CONFIGS:
-        build_route(cfg, feeds, wsdot)
+        build_route(cfg, *fetched)
 
 
 if __name__ == "__main__":
